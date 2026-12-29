@@ -59,14 +59,14 @@ public class AveorClient {
         for (int i = KEYS; i <= ARMOR_DURABILITY; i++) { hudX[i] = 6; hudY[i] = 76 + (i - KEYS) * 14; }
     }
 
-    private final Minecraft mc = Minecraft.getMinecraft();
+    private static final Minecraft mc = Minecraft.getMinecraft();
     private final KeyBinding menuKey = key("Open mod menu", Keyboard.KEY_RSHIFT);
     private final KeyBinding sprintKey = key("Toggle sprint", Keyboard.KEY_G);
     private final KeyBinding sneakKey = key("Toggle sneak", Keyboard.KEY_B);
     private final KeyBinding zoomKey = key("Zoom (hold)", Keyboard.KEY_C);
     private final KeyBinding perspectiveKey = key("Aveor Perspective", Keyboard.KEY_V);
-    private final List<Long> left = new ArrayList<Long>(), right = new ArrayList<Long>();
-    private boolean sprinting, sneaking, rained, brightApplied, zooming;
+    private static final List<Long> left = new ArrayList<Long>(), right = new ArrayList<Long>();
+    private static boolean sprinting, sneaking, rained, brightApplied, zooming;
     private float oldGamma, oldFov;
     private long hitAt;
 
@@ -217,7 +217,7 @@ public class AveorClient {
         GlStateManager.popMatrix();
     }
 
-    private int line(int mod) { return (int) (12 * SIZES[size[mod]]); }
+    private static int line(int mod) { return (int) (12 * SIZES[size[mod]]); }
 
     private void drawWidget(int id, String label) {
         text(label, hudX[id], hudY[id], id);
