@@ -1,0 +1,12 @@
+AVEOR ASTRAL SIGNATURE PRESET
+
+Automatically enabled on a first run with no saved config:
+  [x] Purple Wings
+  [x] Floating Halo
+  [x] Royal Crown
+  [x] Aveor Purple Cape
+  [x] Floating Cube Pet
+  [x] Orbiting Stars
+
+Existing configs are preserved. Use the ASTRAL SET button on the Cosmetics
+page to apply the preset at any time.
