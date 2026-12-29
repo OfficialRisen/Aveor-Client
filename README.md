@@ -16,3 +16,14 @@ After pushing to GitHub, open **Actions → Build Aveor Astral Client** and wait
 
 ## Build status
 The source and ZIP layout are checked here. A full Forge compile was **not** run in this environment because the Gradle distribution host was unreachable. GitHub Actions performs the online dependency resolution and compile.
+
+## Aveor 1.7 source update
+- Project version is set to 1.7.0.
+- Added a persisted Hide Boss Bar setting using the Forge overlay event.
+- Added a persisted Low Fire setting. When enabled, the first-person fire overlay is suppressed through a mixin; the setting is intentionally not drawn as HUD text.
+- Added Settings shortcuts that open the Minecraft `screenshots` folder and an Aveor-created `clips` folder. The clips shortcut is a folder location only; recording/capture functionality is not bundled.
+- Existing FPS Boost remains available and continues to use the client's particle-setting optimization.
+
+Build verification note: this environment could not download the Gradle 8.8 distribution because `services.gradle.org` was unreachable. Run `./gradlew build` locally or use the included GitHub Actions workflow to compile and verify the JAR.
+
+- Added an Emotes tab beside Cosmetics with selectable emote previews and a Use Emote action that sends the selected `/me` chat action. Server chat plugins may be required for `/me` to display as an emote.

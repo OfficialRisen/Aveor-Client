@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -26,6 +28,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.entity.RenderPlayer;
 import net.minecraft.client.renderer.entity.layers.LayerRenderer;
@@ -66,7 +69,7 @@ import org.lwjgl.opengl.GL11;
  * Aveor Client for Minecraft Forge 1.8.9.
  * Single-file client mod with animated, player-attached cosmetic layers.
  */
-@Mod(modid = AveorClient.MODID, name = "Aveor Client", version = "1.5.0-ui",
+@Mod(modid = AveorClient.MODID, name = "Aveor Client", version = "1.7.0",
      clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
 public class AveorClient {
     public static final String MODID = "aveorclient";
@@ -120,12 +123,15 @@ public class AveorClient {
     static int sprintKeyCode = Keyboard.KEY_LCONTROL;
     static int zoomKeyCode = Keyboard.KEY_C;
     static boolean fpsBoost = false;
+    public static boolean hideBossBar = false;
+    public static boolean lowFire = false;
 
     private KeyBinding menuKey;
     private KeyBinding sprintKey;
     private KeyBinding sneakKey;
     private KeyBinding zoomKey;
     private KeyBinding perspectiveKey;
+    private KeyBinding emoteKey;
 
     private boolean sprinting;
     private boolean sneaking;
@@ -187,7 +193,8 @@ public class AveorClient {
     public void init(FMLInitializationEvent event) {
         menuKey = registerKey("Open Aveor Menu", Keyboard.KEY_RSHIFT);
         sprintKey = registerKey("Toggle Sprint", sprintKeyCode);
-        sneakKey = registerKey("Toggle Sneak", Keyboard.KEY_B);
+        sneakKey = registerKey("Toggle Sneak", Keyboard.KEY_N);
+        emoteKey = registerKey("Open Emotes", Keyboard.KEY_B);
         zoomKey = registerKey("Zoom (hold)", zoomKeyCode);
         perspectiveKey = registerKey("Aveor Perspective", Keyboard.KEY_V);
         load();
@@ -231,6 +238,8 @@ public class AveorClient {
             sprintKeyCode = Integer.parseInt(p.getProperty("keySprint", "" + Keyboard.KEY_LCONTROL));
             zoomKeyCode = Integer.parseInt(p.getProperty("keyZoom", "" + Keyboard.KEY_C));
             fpsBoost = Boolean.parseBoolean(p.getProperty("fpsBoost", "false"));
+            hideBossBar = Boolean.parseBoolean(p.getProperty("hideBossBar", "false"));
+            lowFire = Boolean.parseBoolean(p.getProperty("lowFire", "false"));
             for (int i = 0; i < on.length; i++) {
                 on[i] = Boolean.parseBoolean(p.getProperty("on" + i, "false"));
                 color[i] = Math.floorMod(Integer.parseInt(p.getProperty("color" + i, "" + color[i])), COLOR_NAMES.length);
@@ -283,6 +292,8 @@ public class AveorClient {
         p.setProperty("keySprint", "" + sprintKeyCode);
         p.setProperty("keyZoom", "" + zoomKeyCode);
         p.setProperty("fpsBoost", "" + fpsBoost);
+        p.setProperty("hideBossBar", "" + hideBossBar);
+        p.setProperty("lowFire", "" + lowFire);
         for (int i = 0; i < on.length; i++) {
             p.setProperty("on" + i, "" + on[i]);
             p.setProperty("color" + i, "" + color[i]);
@@ -319,6 +330,9 @@ public class AveorClient {
 
         if (menuKey.isPressed() && MC.currentScreen == null) {
             MC.displayGuiScreen(new Menu(false));
+        }
+        if (emoteKey.isPressed() && MC.currentScreen == null) {
+            MC.displayGuiScreen(new Menu(3));
         }
 
         // A single key press toggles once; avoid a per-tick while-loop.
@@ -502,6 +516,13 @@ public class AveorClient {
 
     private void drawWidget(int id, String value) {
         text(value, hudX[id], hudY[id], id);
+    }
+
+    @SubscribeEvent
+    public void overlayOptions(RenderGameOverlayEvent.Pre event) {
+        if (hideBossBar && event.type == RenderGameOverlayEvent.ElementType.BOSSHEALTH) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
@@ -1426,6 +1447,16 @@ public class AveorClient {
         @Override public boolean doesGuiPauseGame() { return true; }
     }
 
+    private static void openAveorFolder(File folder) {
+        try {
+            if (!folder.exists()) folder.mkdirs();
+            if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().open(folder);
+        } catch (Exception ex) {
+            System.err.println("[Aveor] Could not open folder: " + folder);
+            ex.printStackTrace();
+        }
+    }
+
     private class Menu extends GuiScreen {
         private static final int ACCENT = 0xFF2B7FFF;
         private static final int PAGE = 0xF011141B;
@@ -1441,8 +1472,13 @@ public class AveorClient {
         private float previewYaw;
         private boolean draggingPreview;
         private int lastPreviewMouseX;
+        private int selectedEmote = 0;
+        private final String[] EMOTE_NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
+        private final String[] EMOTE_ACTIONS = {"waves hello", "starts dancing", "cheers", "laughs", "starts crying", "shows off", "points ahead", "shrugs"};
+        private final String[] EMOTE_GLYPHS = {"( waving )", "<(^_^)>", "\\o/", "xD", ";_;", "FLEX!", "--->", "shrug"};
 
         Menu(boolean cosmetics) { this.activeTab = cosmetics ? 1 : 0; }
+        Menu(int tab) { this.activeTab = tab; }
 
         @Override public void initGui() {
             buttonList.clear();
@@ -1452,6 +1488,7 @@ public class AveorClient {
         }
 
         private boolean cosmeticsTab() { return activeTab == 1; }
+        private boolean emotesTab() { return activeTab == 3; }
         private int[] ids() { return cosmeticsTab() ? COSMETIC_IDS : MOD_IDS; }
         private int bodyX() { return 76; }
         private int bodyY() { return 78; }
@@ -1639,6 +1676,28 @@ public class AveorClient {
             drawGear(x + w - 16, y + 28);
         }
 
+        private void drawEmotesPage(int mx, int my) {
+            fontRendererObj.drawString("EMOTES", bodyX(), 72, 0xFFF1F5FB, true);
+            fontRendererObj.drawString("Choose an emote to preview and use in chat", bodyX() + 58, 72, MUTED, false);
+            int x = bodyX(), y = bodyY();
+            for (int i = 0; i < EMOTE_NAMES.length; i++) {
+                int cx = x + (i % 2) * 190, cy = y + 12 + (i / 2) * 62;
+                boolean hover = mx >= cx && mx <= cx + 178 && my >= cy && my <= cy + 52;
+                roundedRect(cx, cy, 178, 52, 7, i == selectedEmote ? 0xFF315B91 : (hover ? 0xFF303744 : CARD));
+                fontRendererObj.drawString(EMOTE_NAMES[i], cx + 12, cy + 10, 0xFFF2F5FA, true);
+                fontRendererObj.drawString(EMOTE_GLYPHS[i], cx + 12, cy + 29, 0xFFB9C7D9, false);
+            }
+            int px = x + bodyW() - 210;
+            card(px, y + 12, 198, 276, false);
+            fontRendererObj.drawString("EMOTE PREVIEW", px + 13, y + 25, 0xFF8DBDFF, true);
+            drawCenteredString(fontRendererObj, EMOTE_NAMES[selectedEmote], px + 99, y + 88, 0xFFF2F5FA);
+            drawCenteredString(fontRendererObj, EMOTE_GLYPHS[selectedEmote], px + 99, y + 122, 0xFFFFFFFF);
+            fontRendererObj.drawString("Chat action:", px + 13, y + 174, MUTED, false);
+            fontRendererObj.drawString(fontRendererObj.trimStringToWidth("/me " + EMOTE_ACTIONS[selectedEmote], 170), px + 13, y + 191, 0xFFDCE4EF, false);
+            roundedRect(px + 14, y + 252, 170, 34, 7, ACCENT);
+            drawCenteredString(fontRendererObj, "USE EMOTE", px + 99, y + 264, 0xFFFFFFFF);
+        }
+
         private void drawCosmeticPreview(int mx, int my) {
             int x = previewX(), y = bodyY(), w = previewW(), h = height - bodyY() - 34;
             card(x, y, w, h, mx >= x && mx <= x + w && my >= y && my <= y + h);
@@ -1693,6 +1752,7 @@ public class AveorClient {
             drawNavTab(bodyX() + 73, 43, 92, "Cosmetics", activeTab == 1);
             drawNavTab(bodyX() + 171, 43, 95, "HUD Editor", false);
             drawNavTab(bodyX() + 272, 43, 78, "Settings", activeTab == 2);
+            drawNavTab(bodyX() + 356, 43, 76, "Emotes", activeTab == 3);
 
             roundedRect(width - 218, 12, 198, 21, 7, BORDER);
             roundedRect(width - 217, 13, 196, 19, 6, 0xFF181A20);
@@ -1705,17 +1765,27 @@ public class AveorClient {
 
         @Override public void drawScreen(int mx, int my, float partial) {
             drawPageBackground();
-            if (activeTab == 2) {
-                card(bodyX(), bodyY(), bodyW(), 170, false);
+            if (emotesTab()) {
+                drawEmotesPage(mx, my);
+            } else if (activeTab == 2) {
+                card(bodyX(), bodyY(), bodyW(), 224, false);
                 fontRendererObj.drawString("CLIENT SETTINGS", bodyX() + 16, bodyY() + 15, 0xFFF1F5FB, true);
                 fontRendererObj.drawString("Toggle Sprint: " + Keyboard.getKeyName(sprintKeyCode),
                     bodyX() + 16, bodyY() + 42, 0xFFCAD2DE, false);
-                fontRendererObj.drawString("Zoom: " + Keyboard.getKeyName(zoomKeyCode),
+                fontRendererObj.drawString("Zoom: " + Keyboard.getKeyName(zoomKeyCode) + "   Open Emotes: " + Keyboard.getKeyName(Keyboard.KEY_B),
                     bodyX() + 16, bodyY() + 60, 0xFFCAD2DE, false);
-                fontRendererObj.drawString("FPS Boost: " + (fpsBoost ? "ON" : "OFF"),
-                    bodyX() + 16, bodyY() + 78, 0xFFCAD2DE, false);
+                fontRendererObj.drawString("FPS Boost", bodyX() + 16, bodyY() + 82, 0xFFCAD2DE, false);
+                drawToggle(bodyX() + 174, bodyY() + 78, fpsBoost);
+                fontRendererObj.drawString("Hide Boss Bar", bodyX() + 16, bodyY() + 108, 0xFFCAD2DE, false);
+                drawToggle(bodyX() + 174, bodyY() + 104, hideBossBar);
+                fontRendererObj.drawString("Low Fire", bodyX() + 16, bodyY() + 134, 0xFFCAD2DE, false);
+                drawToggle(bodyX() + 174, bodyY() + 130, lowFire);
+                roundedRect(bodyX() + 16, bodyY() + 164, 130, 25, 6, ACCENT);
+                fontRendererObj.drawString("Screenshot Viewer", bodyX() + 29, bodyY() + 173, 0xFFFFFFFF, true);
+                roundedRect(bodyX() + 154, bodyY() + 164, 100, 25, 6, 0xFF39445A);
+                fontRendererObj.drawString("Clips", bodyX() + 188, bodyY() + 173, 0xFFFFFFFF, true);
                 fontRendererObj.drawString("Settings are saved in config/aveorclient.properties",
-                    bodyX() + 16, bodyY() + 108, MUTED, false);
+                    bodyX() + 16, bodyY() + 202, MUTED, false);
             } else {
                 fontRendererObj.drawString(activeTab == 0 ? "MODULES" : "COSMETICS",
                     bodyX(), 72, 0xFFF1F5FB, true);
@@ -1746,13 +1816,48 @@ public class AveorClient {
             if (button == 0 && my >= 43 && my <= 67) {
                 if (mx >= bodyX() && mx < bodyX() + 70) { activeTab = 0; scroll = 0; }
                 else if (mx >= bodyX() + 73 && mx < bodyX() + 167) { activeTab = 1; scroll = 0; }
-                else if (mx >= bodyX() + 171 && mx < bodyX() + 266) {
-                    MC.displayGuiScreen(new HudEditor());
-                } else if (mx >= bodyX() + 272 && mx < bodyX() + 350) {
-                    activeTab = 2;
-                }
+                else if (mx >= bodyX() + 171 && mx < bodyX() + 270) { MC.displayGuiScreen(new HudEditor()); }
+                else if (mx >= bodyX() + 272 && mx < bodyX() + 352) { activeTab = 2; }
+                else if (mx >= bodyX() + 356 && mx < bodyX() + 434) { activeTab = 3; scroll = 0; }
                 searchField.setText("");
                 return;
+            }
+            if (button == 0 && emotesTab()) {
+                int ex = bodyX(), ey = bodyY();
+                for (int i = 0; i < EMOTE_NAMES.length; i++) {
+                    int cx = ex + (i % 2) * 190, cy = ey + 12 + (i / 2) * 62;
+                    if (mx >= cx && mx <= cx + 178 && my >= cy && my <= cy + 52) { selectedEmote = i; return; }
+                }
+                if (mx >= ex + bodyW() - 190 && mx <= ex + bodyW() - 20 && my >= ey + 252 && my <= ey + 286) {
+                    if (MC.thePlayer != null) MC.thePlayer.sendChatMessage("/me " + EMOTE_ACTIONS[selectedEmote] + ".");
+                    return;
+                }
+            }
+            if (button == 0 && activeTab == 2) {
+                int sx = bodyX(), sy = bodyY();
+                if (mx >= sx + 150 && mx <= sx + 220 && my >= sy + 74 && my <= sy + 98) {
+                    fpsBoost = !fpsBoost;
+                    save();
+                    return;
+                }
+                if (mx >= sx + 150 && mx <= sx + 220 && my >= sy + 100 && my <= sy + 124) {
+                    hideBossBar = !hideBossBar;
+                    save();
+                    return;
+                }
+                if (mx >= sx + 150 && mx <= sx + 220 && my >= sy + 126 && my <= sy + 150) {
+                    lowFire = !lowFire;
+                    save();
+                    return;
+                }
+                if (my >= sy + 160 && my <= sy + 193 && mx >= sx + 12 && mx <= sx + 150) {
+                    MC.displayGuiScreen(new ScreenshotViewer());
+                    return;
+                }
+                if (my >= sy + 160 && my <= sy + 193 && mx >= sx + 150 && mx <= sx + 270) {
+                    openAveorFolder(new File(MC.mcDataDir, "clips"));
+                    return;
+                }
             }
             if (button == 0 && cosmeticsTab() && my >= 44 && my <= 66
                     && mx >= previewX() + 4 && mx <= previewX() + previewW() - 4) {
@@ -1831,6 +1936,135 @@ public class AveorClient {
         }
         @Override public void onGuiClosed() { save(); }
         @Override public boolean doesGuiPauseGame() { return false; }
+    }
+
+    /** In-client screenshot browser with a preview and file renaming. */
+    private class ScreenshotViewer extends GuiScreen {
+        private final File folder = new File(MC.mcDataDir, "screenshots");
+        private final List<File> screenshots = new ArrayList<File>();
+        private int selected = -1;
+        private int scroll;
+        private GuiTextField renameField;
+        private ResourceLocation previewTexture;
+        private DynamicTexture dynamicTexture;
+        private int previewImageWidth, previewImageHeight;
+        private String status = "Select a screenshot to preview or rename it.";
+
+        @Override public void initGui() {
+            buttonList.clear();
+            if (!folder.exists()) folder.mkdirs();
+            refreshFiles();
+            renameField = new GuiTextField(20, fontRendererObj, width - 172, height - 55, 150, 18);
+            renameField.setMaxStringLength(100);
+            if (selected >= 0 && selected < screenshots.size()) {
+                String name = screenshots.get(selected).getName();
+                renameField.setText(name.substring(0, name.lastIndexOf('.')));
+            }
+            buttonList.add(new GuiButton(1, width - 172, height - 31, 72, 20, "Rename"));
+            buttonList.add(new GuiButton(2, width - 94, height - 31, 72, 20, "Open Folder"));
+            buttonList.add(new GuiButton(3, 12, height - 31, 70, 20, "Refresh"));
+        }
+
+        private void refreshFiles() {
+            screenshots.clear();
+            File[] files = folder.listFiles();
+            if (files != null) {
+                for (File file : files) {
+                    String n = file.getName().toLowerCase(Locale.ROOT);
+                    if (file.isFile() && (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg"))) screenshots.add(file);
+                }
+            }
+            java.util.Collections.sort(screenshots, new java.util.Comparator<File>() {
+                public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
+            });
+            if (selected >= screenshots.size()) selected = screenshots.size() - 1;
+        }
+
+        private void loadPreview() {
+            if (selected < 0 || selected >= screenshots.size()) return;
+            try {
+                BufferedImage image = ImageIO.read(screenshots.get(selected));
+                if (image == null) { status = "Could not read that image."; return; }
+                previewImageWidth = image.getWidth();
+                previewImageHeight = image.getHeight();
+                dynamicTexture = new DynamicTexture(image);
+                previewTexture = MC.getTextureManager().getDynamicTextureLocation("aveor_screenshot_preview", dynamicTexture);
+                String name = screenshots.get(selected).getName();
+                renameField.setText(name.substring(0, name.lastIndexOf('.')));
+                status = image.getWidth() + " x " + image.getHeight() + "  •  " + name;
+            } catch (IOException ex) { status = "Could not load screenshot."; }
+        }
+
+        @Override protected void actionPerformed(GuiButton button) throws IOException {
+            if (button.id == 2) { openAveorFolder(folder); return; }
+            if (button.id == 3) { refreshFiles(); selected = -1; previewTexture = null; status = "Screenshot list refreshed."; return; }
+            if (button.id == 1) {
+                if (selected < 0 || selected >= screenshots.size()) { status = "Select a screenshot first."; return; }
+                String base = renameField.getText().trim().replaceAll("[\\\\/:*?\"<>|]", "_");
+                if (base.isEmpty() || base.equals(".") || base.equals("..")) { status = "Enter a valid filename."; return; }
+                File oldFile = screenshots.get(selected);
+                String oldName = oldFile.getName();
+                String ext = oldName.substring(oldName.lastIndexOf('.'));
+                File newFile = new File(folder, base + ext);
+                if (newFile.exists() && !newFile.equals(oldFile)) { status = "A screenshot with that name already exists."; return; }
+                if (oldFile.renameTo(newFile)) { refreshFiles(); selected = screenshots.indexOf(newFile); loadPreview(); status = "Screenshot renamed."; }
+                else status = "Rename failed. Check file permissions.";
+            }
+        }
+
+        @Override public void drawScreen(int mx, int my, float partial) {
+            drawGradientRect(0, 0, width, height, 0xFF10141B, 0xFF171D29);
+            drawCenteredString(fontRendererObj, "SCREENSHOT VIEWER", width / 2, 12, 0xFFF1F5FB);
+            drawRect(10, 34, width / 2 - 8, height - 62, 0xFF202632);
+            drawRect(width / 2, 34, width - 10, height - 62, 0xFF202632);
+            int visible = Math.max(1, (height - 104) / 22);
+            for (int i = scroll; i < screenshots.size() && i < scroll + visible; i++) {
+                int y = 40 + (i - scroll) * 22;
+                if (i == selected) drawRect(14, y - 2, width / 2 - 12, y + 18, 0xFF315B91);
+                String name = screenshots.get(i).getName();
+                fontRendererObj.drawString(fontRendererObj.trimStringToWidth(name, width / 2 - 32), 20, y + 3, i == selected ? 0xFFFFFFFF : 0xFFD0D7E2, false);
+            }
+            if (screenshots.isEmpty()) fontRendererObj.drawString("No screenshots found", 24, 52, 0xFFADB7C6, false);
+            if (previewTexture != null) {
+                MC.getTextureManager().bindTexture(previewTexture);
+                int maxW = width / 2 - 38, maxH = height - 130;
+                try {
+                    BufferedImage img = ImageIO.read(screenshots.get(selected));
+                    float scale = Math.min((float)maxW / img.getWidth(), (float)maxH / img.getHeight());
+                    int w = Math.max(1, (int)(img.getWidth() * scale)), h = Math.max(1, (int)(img.getHeight() * scale));
+                    Gui.drawModalRectWithCustomSizedTexture(width * 3 / 4 - w / 2, 48 + (maxH - h) / 2, 0, 0, w, h, previewImageWidth, previewImageHeight);
+                } catch (Exception ignored) { }
+            } else drawCenteredString(fontRendererObj, "Choose an image from the list", width * 3 / 4, height / 2, 0xFFADB7C6);
+            fontRendererObj.drawString(status, 12, height - 52, 0xFFADB7C6, false);
+            renameField.drawTextBox();
+            if (renameField.getText().isEmpty() && !renameField.isFocused()) fontRendererObj.drawString("New screenshot name", renameField.xPosition + 4, renameField.yPosition + 5, 0xFF7D8796, false);
+            super.drawScreen(mx, my, partial);
+        }
+
+        @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
+            renameField.mouseClicked(mx, my, button);
+            if (button == 0 && mx >= 14 && mx < width / 2 - 12 && my >= 38 && my < height - 62) {
+                int index = scroll + (my - 40) / 22;
+                if (index >= 0 && index < screenshots.size()) { selected = index; loadPreview(); }
+            }
+            super.mouseClicked(mx, my, button);
+        }
+
+        @Override protected void keyTyped(char c, int key) throws IOException {
+            if (renameField.textboxKeyTyped(c, key)) return;
+            if (key == Keyboard.KEY_ESCAPE) { MC.displayGuiScreen(new Menu(false)); return; }
+            if (key == Keyboard.KEY_UP) scroll = Math.max(0, scroll - 1);
+            if (key == Keyboard.KEY_DOWN) scroll = Math.min(Math.max(0, screenshots.size() - 1), scroll + 1);
+            super.keyTyped(c, key);
+        }
+
+        @Override public void handleMouseInput() throws IOException {
+            super.handleMouseInput();
+            int wheel = Mouse.getEventDWheel();
+            if (wheel != 0) scroll = Math.max(0, Math.min(Math.max(0, screenshots.size() - 1), scroll + (wheel > 0 ? -1 : 1) * 3));
+        }
+
+        @Override public boolean doesGuiPauseGame() { return true; }
     }
 
     private class HudEditor extends GuiScreen {
