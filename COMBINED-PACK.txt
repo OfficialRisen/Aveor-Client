@@ -1,0 +1,5 @@
+This archive combines the current Aveor 1.8.9 source, modern UI, module icon atlas, potion HUD filter/icons, cosmetic preview, Astral textures, Forge project setup, GitHub Actions workflow, and the original JAR as a reference only.
+
+Use the source at Aveor-Client-UI-Update/src/main/java/com/aveor/AveorClient.java. A convenient root copy is also included as AveorClient.java.
+Do NOT install reference/aveorclient-1.1.0-reference.jar alongside the rebuilt mod.
+This package has ZIP integrity checked; it has not been verified by a live Minecraft runtime test.

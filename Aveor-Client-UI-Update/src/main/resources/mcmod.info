@@ -1,0 +1,11 @@
+[
+  {
+    "modid": "aveorclient",
+    "name": "Aveor Client",
+    "description": "Aveor Client 1.8.9 - Modern UI and cosmetic preview",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "authorList": ["Aveor"],
+    "dependencies": []
+  }
+]
