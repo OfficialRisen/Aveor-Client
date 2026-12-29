@@ -524,7 +524,7 @@ public class AveorClient {
         @Override public boolean doesGuiPauseGame() { return true; }
     }
 
-    static class Menu extends GuiScreen {
+        class Menu extends GuiScreen {
         private final boolean cosmetics;
         private static final int PURPLE = 0xFF9B5CF6, PANEL = 0xE9161420, CARD = 0xFF242131;
         private static final int TILE_W = 178, TILE_H = 34, GAP = 7;
@@ -608,7 +608,7 @@ public class AveorClient {
 
     class HudEditor extends GuiScreen {
         private int dragging = -1, grabX, grabY, selected = -1;
-        private static final int[] EDITABLE = {FPS,CPS,XYZ,SPRINT,SNEAK,NAME,ARMOR,KEYS,PING,DIRECTION,SPEED,BIOME,CLOCK,POTIONS,REACH,COORD_CARD,ARMOR_DURABILITY,FIREBALL,COMBO};
+        private final int[] EDITABLE = {FPS,CPS,XYZ,SPRINT,SNEAK,NAME,ARMOR,KEYS,PING,DIRECTION,SPEED,BIOME,CLOCK,POTIONS,REACH,COORD_CARD,ARMOR_DURABILITY,FIREBALL,COMBO};
 
         @Override public void drawScreen(int mx, int my, float partial) {
             drawDefaultBackground();
@@ -692,7 +692,7 @@ public class AveorClient {
                 hudY[dragging] = clamp(my - grabY, 42, Math.max(42, height - 48));
             }
         }
-        @Override protected void mouseReleased(int mx, int my, int state) { if (state == 0) dragging = -1; }
+        @Override protected void mouseReleased(int mx, int my, int state) { if (state == 0) dragging = -1; }    
         @Override public void onGuiClosed() { save(); }
         @Override public boolean doesGuiPauseGame() { return false; }
     }
