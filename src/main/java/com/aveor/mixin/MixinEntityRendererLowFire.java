@@ -5,16 +5,21 @@ import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Lowers the first-person fire overlay instead of hiding it completely. */
+/**
+ * Low Fire: shift the first-person fire overlay down.
+ * Inject at HEAD of the fire method and apply a translate when enabled.
+ * Avoids fragile Redirect/ModifyArg target resolution on 1.8.9 MCP.
+ */
 @Mixin(EntityRenderer.class)
 public abstract class MixinEntityRendererLowFire {
-    @Redirect(
-        method = "renderFireInFirstPerson",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;translate(FFF)V")
-    )
-    private void aveor$lowerFireOverlay(float x, float y, float z) {
-        GlStateManager.translate(x, AveorClient.lowFire ? y - 0.25F : y, z);
+
+    @Inject(method = "renderFireInFirstPerson(F)V", at = @At("HEAD"))
+    private void aveor$lowerFire(float partialTicks, CallbackInfo ci) {
+        if (AveorClient.lowFire) {
+            GlStateManager.translate(0.0F, -0.25F, 0.0F);
+        }
     }
 }

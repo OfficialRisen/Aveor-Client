@@ -2124,19 +2124,19 @@ public class AveorClient {
      * Move the mouse to highlight a sector, left-click to send /me and close.
      * Escape or right-click cancels.
      */
-    private class EmoteWheel extends GuiScreen {
-        private static final String[] NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
-        private static final String[] ACTIONS = {
+    private static class EmoteWheel extends GuiScreen {
+        private final String[] NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
+        private final String[] ACTIONS = {
             "waves hello", "starts dancing", "cheers", "laughs",
             "starts crying", "shows off", "points ahead", "shrugs"
         };
-        private static final String[] GLYPHS = {
+        private final String[] GLYPHS = {
             "( waving )", "<(^_^)>", "\\o/", "xD",
             ";_;", "FLEX!", "--->", "shrug"
         };
-        private static final int COUNT = 8;
-        private static final float OUTER = 110F;
-        private static final float INNER = 42F;
+        private final int COUNT = 8;
+        private final float OUTER = 110F;
+        private final float INNER = 42F;
         private int hovered = -1;
 
         @Override public void drawScreen(int mx, int my, float partial) {

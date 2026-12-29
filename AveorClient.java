@@ -2124,7 +2124,7 @@ public class AveorClient {
      * Move the mouse to highlight a sector, left-click to send /me and close.
      * Escape or right-click cancels.
      */
-    private class EmoteWheel extends GuiScreen {
+    private static class EmoteWheel extends GuiScreen {
         private final String[] NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
         private final String[] ACTIONS = {
             "waves hello", "starts dancing", "cheers", "laughs",
