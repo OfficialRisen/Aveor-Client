@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -26,6 +28,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.entity.RenderPlayer;
 import net.minecraft.client.renderer.entity.layers.LayerRenderer;
@@ -66,7 +69,7 @@ import org.lwjgl.opengl.GL11;
  * Aveor Client for Minecraft Forge 1.8.9.
  * Single-file client mod with animated, player-attached cosmetic layers.
  */
-@Mod(modid = AveorClient.MODID, name = "Aveor Client", version = "1.5.0-ui",
+@Mod(modid = AveorClient.MODID, name = "Aveor Client", version = "1.7.0",
      clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
 public class AveorClient {
     public static final String MODID = "aveorclient";
@@ -120,12 +123,15 @@ public class AveorClient {
     static int sprintKeyCode = Keyboard.KEY_LCONTROL;
     static int zoomKeyCode = Keyboard.KEY_C;
     static boolean fpsBoost = false;
+    public static boolean hideBossBar = false;
+    public static boolean lowFire = false;
 
     private KeyBinding menuKey;
     private KeyBinding sprintKey;
     private KeyBinding sneakKey;
     private KeyBinding zoomKey;
     private KeyBinding perspectiveKey;
+    private KeyBinding emoteKey;
 
     private boolean sprinting;
     private boolean sneaking;
@@ -187,7 +193,8 @@ public class AveorClient {
     public void init(FMLInitializationEvent event) {
         menuKey = registerKey("Open Aveor Menu", Keyboard.KEY_RSHIFT);
         sprintKey = registerKey("Toggle Sprint", sprintKeyCode);
-        sneakKey = registerKey("Toggle Sneak", Keyboard.KEY_B);
+        sneakKey = registerKey("Toggle Sneak", Keyboard.KEY_N);
+        emoteKey = registerKey("Open Emotes", Keyboard.KEY_B);
         zoomKey = registerKey("Zoom (hold)", zoomKeyCode);
         perspectiveKey = registerKey("Aveor Perspective", Keyboard.KEY_V);
         load();
@@ -231,6 +238,8 @@ public class AveorClient {
             sprintKeyCode = Integer.parseInt(p.getProperty("keySprint", "" + Keyboard.KEY_LCONTROL));
             zoomKeyCode = Integer.parseInt(p.getProperty("keyZoom", "" + Keyboard.KEY_C));
             fpsBoost = Boolean.parseBoolean(p.getProperty("fpsBoost", "false"));
+            hideBossBar = Boolean.parseBoolean(p.getProperty("hideBossBar", "false"));
+            lowFire = Boolean.parseBoolean(p.getProperty("lowFire", "false"));
             for (int i = 0; i < on.length; i++) {
                 on[i] = Boolean.parseBoolean(p.getProperty("on" + i, "false"));
                 color[i] = Math.floorMod(Integer.parseInt(p.getProperty("color" + i, "" + color[i])), COLOR_NAMES.length);
@@ -283,6 +292,8 @@ public class AveorClient {
         p.setProperty("keySprint", "" + sprintKeyCode);
         p.setProperty("keyZoom", "" + zoomKeyCode);
         p.setProperty("fpsBoost", "" + fpsBoost);
+        p.setProperty("hideBossBar", "" + hideBossBar);
+        p.setProperty("lowFire", "" + lowFire);
         for (int i = 0; i < on.length; i++) {
             p.setProperty("on" + i, "" + on[i]);
             p.setProperty("color" + i, "" + color[i]);
@@ -319,6 +330,9 @@ public class AveorClient {
 
         if (menuKey.isPressed() && MC.currentScreen == null) {
             MC.displayGuiScreen(new Menu(false));
+        }
+        if (emoteKey.isPressed() && MC.currentScreen == null) {
+            MC.displayGuiScreen(new EmoteWheel());
         }
 
         // A single key press toggles once; avoid a per-tick while-loop.
@@ -505,6 +519,13 @@ public class AveorClient {
     }
 
     @SubscribeEvent
+    public void overlayOptions(RenderGameOverlayEvent.Pre event) {
+        if (hideBossBar && event.type == RenderGameOverlayEvent.ElementType.BOSSHEALTH) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public void crosshair(RenderGameOverlayEvent.Pre event) {
         if (!on[CROSS] || event.type != RenderGameOverlayEvent.ElementType.CROSSHAIRS) return;
         event.setCanceled(true);
@@ -612,16 +633,37 @@ public class AveorClient {
             String name = StringUtils.stripControlCodes(potion.getName());
             String amplifier = effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "";
             String duration = Potion.getDurationString(effect);
+            int iconX = hudX[POTIONS];
+            int iconY = y - 3;
 
-            MC.getTextureManager().bindTexture(new ResourceLocation("textures/gui/container/inventory.png"));
-            GlStateManager.color(1F, 1F, 1F, 1F);
-            int iconU = (icon % 8) * 18;
-            int iconV = 198 + (icon / 8) * 18;
-            Gui.drawModalRectWithCustomSizedTexture(hudX[POTIONS], y - 3,
-                iconU, iconV, 18, 18, 256F, 256F);
+            // Draw the vanilla 1.8.9 effect sprite when one exists. The custom bottle
+            // below is a fallback for modded effects without a status-icon index.
+            if (icon >= 0) {
+                MC.getTextureManager().bindTexture(new ResourceLocation("textures/gui/container/inventory.png"));
+                GlStateManager.enableTexture2D();
+                GlStateManager.color(1F, 1F, 1F, 1F);
+                int iconU = (icon % 8) * 18;
+                int iconV = 198 + (icon / 8) * 18;
+                Gui.drawModalRectWithCustomSizedTexture(iconX, iconY,
+                    iconU, iconV, 18, 18, 256F, 256F);
+            } else {
+                drawPotionBottleIcon(iconX, iconY, potion.getLiquidColor());
+            }
             text(name + amplifier + "  " + duration, hudX[POTIONS] + 21, y, POTIONS);
             y += line(POTIONS) + 5;
         }
+    }
+
+    /** Small vector potion-bottle fallback for effects without a vanilla sprite. */
+    private void drawPotionBottleIcon(int x, int y, int liquidColor) {
+        int liquid = 0xFF000000 | (liquidColor & 0xFFFFFF);
+        Gui.drawRect(x + 2, y + 2, x + 16, y + 18, 0xAA111722);
+        Gui.drawRect(x + 6, y + 1, x + 12, y + 5, 0xFFE4EAF2);
+        Gui.drawRect(x + 7, y + 5, x + 11, y + 8, 0xFFB8C4D4);
+        Gui.drawRect(x + 4, y + 8, x + 14, y + 17, 0xFFE3EAF4);
+        Gui.drawRect(x + 5, y + 10, x + 13, y + 16, liquid);
+        Gui.drawRect(x + 6, y + 9, x + 8, y + 14, 0x99FFFFFF);
+        Gui.drawRect(x + 4, y + 16, x + 14, y + 18, 0xFF9CA9BA);
     }
 
     private void drawKeystrokes() {
@@ -875,7 +917,7 @@ public class AveorClient {
                 GlStateManager.popMatrix();
             }
 
-            if (on[CHINA] || on[HALO] || on[CROWN] || on[HORNS] || on[BUNNY] || on[STARS]) {
+            if (on[CHINA] || on[HALO] || on[CROWN] || on[HORNS] || on[BUNNY]) {
                 GlStateManager.pushMatrix();
                 model.bipedHead.postRender(scale);
                 if (on[CHINA]) {
@@ -893,9 +935,16 @@ public class AveorClient {
                 if (on[BUNNY]) {
                     GlStateManager.pushMatrix(); applyCosmeticScale(BUNNY); renderBunnyEars(time); GlStateManager.popMatrix();
                 }
-                if (on[STARS]) {
-                    GlStateManager.pushMatrix(); applyCosmeticScale(STARS); renderOrbitingStars(time); GlStateManager.popMatrix();
-                }
+                GlStateManager.popMatrix();
+            }
+
+            // Orbiting stars attach to the torso/waist rather than the head.
+            if (on[STARS]) {
+                GlStateManager.pushMatrix();
+                model.bipedBody.postRender(scale);
+                GlStateManager.translate(0F, 0.27F, 0.105F);
+                applyCosmeticScale(STARS);
+                renderOrbitingStars(time);
                 GlStateManager.popMatrix();
             }
 
@@ -990,9 +1039,6 @@ public class AveorClient {
         }
 
         private void renderCape(int id, float time, float movement, float walk) {
-            int base = configuredColor(id);
-            int accent = id == CAPE1 ? 0xFFFF8A36 : (id == CAPE2 ? 0xFFA9D9FF : 0xFFDCC2FF);
-            int deep = shade(base, 0.48F);
             final int segments = 12;
             float[] sway = new float[segments + 1];
             for (int i = 0; i <= segments; i++) {
@@ -1000,7 +1046,20 @@ public class AveorClient {
                 float walking = walk * 0.009F * i;
                 sway[i] = wave * (0.010F + movement * 0.042F) + walking;
             }
-            // Dark underlayer gives the cape a crisp silhouette and depth.
+
+            if (id == CAPE1) {
+                renderFlameCape(time, sway, segments);
+                return;
+            }
+            if (id == CAPE2) {
+                renderStarCape(time, sway, segments);
+                return;
+            }
+
+            // Purple / default cape (unchanged style)
+            int base = configuredColor(id);
+            int accent = 0xFFDCC2FF;
+            int deep = shade(base, 0.48F);
             quad(new float[]{-0.265F,0.045F,0.008F}, new float[]{0.265F,0.045F,0.008F},
                  new float[]{0.265F,1.325F,0.015F}, new float[]{-0.265F,1.325F,0.015F}, deep, 0.98F);
             for (int i = 0; i < segments; i++) {
@@ -1011,21 +1070,14 @@ public class AveorClient {
                 int band = (i % 3 == 0) ? shade(base, 1.12F) : base;
                 quad(new float[]{-0.25F,y0,z0}, new float[]{0.25F,y0,z0},
                      new float[]{0.25F,y1,z1}, new float[]{-0.25F,y1,z1}, band, 1F);
-                // Narrow animated lower hem; purple set gets a cool luminous edge.
-                int hem = id == PURPLE_CAPE ? 0xFFBFA0FF : accent;
+                int hem = 0xFFBFA0FF;
                 float hemY = y1 - 0.018F + (float)Math.sin(time * 0.12F + i) * 0.004F;
                 quad(new float[]{-0.25F,hemY,z1+0.006F}, new float[]{0.25F,hemY,z1+0.006F},
                      new float[]{0.25F,y1+0.012F,z1+0.007F}, new float[]{-0.25F,y1+0.012F,z1+0.007F}, hem, 0.92F);
-                if (id == CAPE1) {
-                    float flame = 0.025F + 0.026F * (float)Math.sin(time * 0.16F + i * 0.7F);
-                    quad(new float[]{-0.25F,y1-0.065F,z1+0.012F}, new float[]{0.25F,y1-0.065F,z1+0.012F},
-                         new float[]{0.25F,y1+flame,z1+0.015F}, new float[]{-0.25F,y1+flame,z1+0.015F}, accent, 0.9F);
-                }
             }
             if (id == PURPLE_CAPE) renderAstralCapeTexture(sway);
 
-            // Tailored piping and a signature vertical strip.
-            glColor(id == PURPLE_CAPE ? 0xE8C7FF : accent, 0.96F);
+            glColor(0xE8C7FF, 0.96F);
             GL11.glLineWidth(2F);
             for (int side = -1; side <= 1; side += 2) {
                 GL11.glBegin(GL11.GL_LINE_STRIP);
@@ -1043,15 +1095,193 @@ public class AveorClient {
             GL11.glEnd();
             GL11.glLineWidth(1F);
 
-            if (id == CAPE2 || id == PURPLE_CAPE) {
-                for (int i = 0; i < 7; i++) {
-                    float sx = (i % 2 == 0 ? -0.13F : 0.13F);
-                    float sy = 0.16F + i * 0.15F;
-                    float z = 0.035F + sway[Math.min(segments, i + 1)];
-                    drawStar(sx, sy, z, id == PURPLE_CAPE ? 0.027F : 0.023F,
-                        id == PURPLE_CAPE ? 0xF4E4FF : accent, 0.95F);
+            for (int i = 0; i < 7; i++) {
+                float sx = (i % 2 == 0 ? -0.13F : 0.13F);
+                float sy = 0.16F + i * 0.15F;
+                float z = 0.035F + sway[Math.min(segments, i + 1)];
+                drawStar(sx, sy, z, 0.027F, 0xF4E4FF, 0.95F);
+            }
+        }
+
+        /** Charcoal cape with rising flames and a central blaze face icon. */
+        private void renderFlameCape(float time, float[] sway, int segments) {
+            int charcoal = 0xFF1A1210;
+            int soot = 0xFF2A1814;
+            int ember = 0xFFFF6A1A;
+            int flame = 0xFFFF9A2E;
+            int tip = 0xFFFFE08A;
+            int deepRed = 0xFFC42810;
+
+            // Dark body
+            quad(new float[]{-0.27F,0.04F,0.006F}, new float[]{0.27F,0.04F,0.006F},
+                 new float[]{0.27F,1.33F,0.012F}, new float[]{-0.27F,1.33F,0.012F}, charcoal, 0.98F);
+            for (int i = 0; i < segments; i++) {
+                float y0 = 0.05F + i * 0.105F;
+                float y1 = y0 + 0.108F;
+                float z0 = 0.016F + sway[i];
+                float z1 = 0.016F + sway[i + 1];
+                int band = (i % 2 == 0) ? soot : charcoal;
+                quad(new float[]{-0.255F,y0,z0}, new float[]{0.255F,y0,z0},
+                     new float[]{0.255F,y1,z1}, new float[]{-0.255F,y1,z1}, band, 1F);
+
+                // Multi-layer flame tongues along the lower half
+                if (i >= 5) {
+                    float flicker = (float)Math.sin(time * 0.22F + i * 0.9F);
+                    float rise = 0.04F + 0.035F * (0.55F + 0.45F * flicker);
+                    float zf = z1 + 0.014F;
+                    // deep red base
+                    quad(new float[]{-0.22F,y1-0.08F,zf}, new float[]{0.22F,y1-0.08F,zf},
+                         new float[]{0.18F,y1+rise*0.55F,zf+0.004F}, new float[]{-0.18F,y1+rise*0.55F,zf+0.004F},
+                         deepRed, 0.88F);
+                    // orange body
+                    float ox = 0.14F + 0.02F * (float)Math.sin(time * 0.31F + i);
+                    quad(new float[]{-ox,y1-0.05F,zf+0.003F}, new float[]{ox,y1-0.05F,zf+0.003F},
+                         new float[]{ox*0.7F,y1+rise,zf+0.007F}, new float[]{-ox*0.7F,y1+rise,zf+0.007F},
+                         flame, 0.9F);
+                    // yellow tips
+                    float tx = 0.07F;
+                    quad(new float[]{-tx,y1+0.01F,zf+0.006F}, new float[]{tx,y1+0.01F,zf+0.006F},
+                         new float[]{tx*0.4F,y1+rise*1.15F,zf+0.01F}, new float[]{-tx*0.4F,y1+rise*1.15F,zf+0.01F},
+                         tip, 0.85F);
                 }
             }
+
+            // Ember edge piping
+            glColor(ember, 0.9F);
+            GL11.glLineWidth(2.2F);
+            for (int side = -1; side <= 1; side += 2) {
+                GL11.glBegin(GL11.GL_LINE_STRIP);
+                for (int i = 0; i <= segments; i++) {
+                    float y = 0.05F + i * 0.105F;
+                    vertex(side * 0.255F, y, 0.028F + sway[i]);
+                }
+                GL11.glEnd();
+            }
+            GL11.glLineWidth(1F);
+
+            // Central blaze face icon
+            drawBlazeIcon(0F, 0.55F, 0.04F + sway[5], time);
+        }
+
+        /** Night-sky cape with crescent moon and twinkling stars. */
+        private void renderStarCape(float time, float[] sway, int segments) {
+            int night = 0xFF0B1224;
+            int deep = 0xFF152038;
+            int mid = 0xFF1C2A4A;
+            int moon = 0xFFF0F4FF;
+            int moonGlow = 0xFFA8C4FF;
+            int starBright = 0xFFFFF8E7;
+            int starSoft = 0xFFC8D8FF;
+
+            // Night underlayer
+            quad(new float[]{-0.27F,0.04F,0.006F}, new float[]{0.27F,0.04F,0.006F},
+                 new float[]{0.27F,1.33F,0.012F}, new float[]{-0.27F,1.33F,0.012F}, night, 0.98F);
+            for (int i = 0; i < segments; i++) {
+                float y0 = 0.05F + i * 0.105F;
+                float y1 = y0 + 0.108F;
+                float z0 = 0.016F + sway[i];
+                float z1 = 0.016F + sway[i + 1];
+                // subtle vertical gradient: deeper near top, slightly lighter lower
+                int band = (i < 4) ? night : (i < 8 ? deep : mid);
+                quad(new float[]{-0.255F,y0,z0}, new float[]{0.255F,y0,z0},
+                     new float[]{0.255F,y1,z1}, new float[]{-0.255F,y1,z1}, band, 1F);
+            }
+
+            // Soft border
+            glColor(0xFF3A4A70, 0.85F);
+            GL11.glLineWidth(1.8F);
+            for (int side = -1; side <= 1; side += 2) {
+                GL11.glBegin(GL11.GL_LINE_STRIP);
+                for (int i = 0; i <= segments; i++) {
+                    float y = 0.05F + i * 0.105F;
+                    vertex(side * 0.255F, y, 0.027F + sway[i]);
+                }
+                GL11.glEnd();
+            }
+            GL11.glLineWidth(1F);
+
+            // Crescent moon (upper-left area of cape)
+            float mz = 0.038F + sway[3];
+            drawCrescentMoon(-0.09F, 0.32F, mz, 0.085F, moon, moonGlow, time);
+
+            // Scattered stars of mixed sizes (fixed positions so they feel painted on)
+            float[][] stars = {
+                {0.12F, 0.22F, 0.018F},
+                {-0.16F, 0.48F, 0.014F},
+                {0.08F, 0.55F, 0.022F},
+                {-0.05F, 0.70F, 0.012F},
+                {0.16F, 0.78F, 0.016F},
+                {-0.14F, 0.92F, 0.011F},
+                {0.04F, 1.02F, 0.019F},
+                {-0.18F, 1.12F, 0.013F},
+                {0.14F, 1.18F, 0.015F},
+                {0.00F, 0.40F, 0.010F},
+                {-0.10F, 0.62F, 0.009F},
+                {0.18F, 0.95F, 0.011F}
+            };
+            for (int i = 0; i < stars.length; i++) {
+                float sx = stars[i][0];
+                float sy = stars[i][1];
+                int si = Math.min(segments, Math.max(0, (int)((sy - 0.05F) / 0.105F)));
+                float sz = 0.036F + sway[si];
+                float pulse = 0.75F + 0.25F * (float)Math.sin(time * 0.18F + i * 1.7F);
+                int col = (i % 3 == 0) ? starBright : starSoft;
+                drawStar(sx, sy, sz, stars[i][2] * pulse, col, 0.95F);
+            }
+        }
+
+        /** Simple blaze-style face: round head, two eyes, smile, with a warm glow. */
+        private void drawBlazeIcon(float x, float y, float z, float time) {
+            float pulse = 0.92F + 0.08F * (float)Math.sin(time * 0.25F);
+            // outer glow disc
+            drawDisc(x, y, z - 0.002F, 0.11F, 0xFFFF6A20, 0.35F * pulse, 20);
+            // head
+            drawDisc(x, y, z, 0.085F, 0xFFFFB84A, 0.95F, 20);
+            // inner face plate
+            drawDisc(x, y, z + 0.004F, 0.068F, 0xFFFFD080, 1F, 18);
+            // eyes (dark)
+            float eyeY = y - 0.018F;
+            drawDisc(x - 0.028F, eyeY, z + 0.008F, 0.014F, 0xFF2A1208, 1F, 10);
+            drawDisc(x + 0.028F, eyeY, z + 0.008F, 0.014F, 0xFF2A1208, 1F, 10);
+            // eye highlights
+            drawDisc(x - 0.024F, eyeY - 0.004F, z + 0.01F, 0.005F, 0xFFFFF0C0, 0.9F, 8);
+            drawDisc(x + 0.032F, eyeY - 0.004F, z + 0.01F, 0.005F, 0xFFFFF0C0, 0.9F, 8);
+            // smile arc (simple quads approximating a curve)
+            float smileY = y + 0.028F;
+            for (int i = -3; i <= 3; i++) {
+                float t = i / 3F;
+                float sx = x + t * 0.038F;
+                float sy = smileY + t * t * 0.012F;
+                drawDisc(sx, sy, z + 0.008F, 0.007F, 0xFF3A1808, 1F, 8);
+            }
+            // small flame tufts above the head
+            float tuft = 0.02F + 0.01F * (float)Math.sin(time * 0.35F);
+            quad(new float[]{x-0.03F,y-0.09F,z}, new float[]{x+0.03F,y-0.09F,z},
+                 new float[]{x+0.012F,y-0.09F-tuft-0.03F,z+0.002F}, new float[]{x-0.012F,y-0.09F-tuft-0.03F,z+0.002F},
+                 0xFFFF8A30, 0.9F);
+            quad(new float[]{x-0.015F,y-0.09F-0.01F,z+0.001F}, new float[]{x+0.015F,y-0.09F-0.01F,z+0.001F},
+                 new float[]{x+0.005F,y-0.09F-tuft-0.05F,z+0.003F}, new float[]{x-0.005F,y-0.09F-tuft-0.05F,z+0.003F},
+                 0xFFFFE090, 0.85F);
+        }
+
+        /** Crescent moon drawn as two overlapping discs (moon minus cutout). */
+        private void drawCrescentMoon(float x, float y, float z, float radius, int moonRgb, int glowRgb, float time) {
+            float pulse = 0.9F + 0.1F * (float)Math.sin(time * 0.12F);
+            drawDisc(x, y, z - 0.003F, radius * 1.35F, glowRgb, 0.28F * pulse, 24);
+            drawDisc(x, y, z, radius, moonRgb, 0.98F, 24);
+            // cutout shifted to form crescent
+            drawDisc(x + radius * 0.38F, y - radius * 0.08F, z + 0.002F, radius * 0.78F, 0xFF0B1224, 1F, 24);
+        }
+
+        private void drawDisc(float x, float y, float z, float radius, int rgb, float alpha, int slices) {
+            glColor(rgb, alpha);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            vertex(x, y, z);
+            for (int i = 0; i <= slices; i++) {
+                double a = Math.PI * 2D * i / slices;
+                vertex(x + (float)Math.cos(a) * radius, y + (float)Math.sin(a) * radius, z);
+            }
+            GL11.glEnd();
         }
 
         private void renderAstralCapeTexture(float[] sway) {
@@ -1269,22 +1499,17 @@ public class AveorClient {
         private void renderOrbitingStars(float time) {
             int star = configuredColor(STARS);
             GlStateManager.pushMatrix();
-            GlStateManager.rotate((float)(time * 1.05F),0F,1F,0F);
-            drawRing(-0.20F,0F,0F,0.47F,0.004F,shade(star,1.35F),48);
-            for (int i = 0; i < 8; i++) {
-                float angle = (float)(Math.PI * 2D * i / 8D);
-                float x = (float)Math.cos(angle) * 0.47F;
-                float z = (float)Math.sin(angle) * 0.22F;
-                float y = -0.20F + (float)Math.sin(angle * 2F + time * 0.025F) * 0.13F;
+            GlStateManager.rotate((float)(time * 1.05F), 0F, 1F, 0F);
+            // Horizontal orbital belt around the lower torso.
+            drawRing(0F, 0F, 0F, 0.34F, 0.008F, shade(star, 1.35F), 48);
+            for (int i = 0; i < 4; i++) {
+                float angle = (float)(Math.PI * 2D * i / 4D);
+                float x = (float)Math.cos(angle) * 0.34F;
+                float z = (float)Math.sin(angle) * 0.20F;
+                float y = (float)Math.sin(time * 0.06F + i * 1.7F) * 0.065F;
                 float pulse = 0.78F + 0.22F * (float)Math.sin(time * 0.16F + i);
-                drawStar(x,y,z,0.032F + (i % 3) * 0.005F,
-                    i % 2 == 0 ? star : shade(star,1.5F), pulse);
+                drawStar(x, y, z, 0.035F, i % 2 == 0 ? star : shade(star, 1.5F), pulse);
             }
-            GlStateManager.popMatrix();
-            GlStateManager.pushMatrix();
-            GlStateManager.rotate((float)(time * -0.72F),0F,1F,0F);
-            drawRing(-0.10F,0F,0F,0.56F,0.003F,0xD8C4FF,48);
-            drawStar(0F,-0.10F,0.56F,0.025F,0xFFFFFF,0.9F);
             GlStateManager.popMatrix();
         }
 
@@ -1403,6 +1628,16 @@ public class AveorClient {
         @Override public boolean doesGuiPauseGame() { return true; }
     }
 
+    private static void openAveorFolder(File folder) {
+        try {
+            if (!folder.exists()) folder.mkdirs();
+            if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().open(folder);
+        } catch (Exception ex) {
+            System.err.println("[Aveor] Could not open folder: " + folder);
+            ex.printStackTrace();
+        }
+    }
+
     private class Menu extends GuiScreen {
         private static final int ACCENT = 0xFF2B7FFF;
         private static final int PAGE = 0xF011141B;
@@ -1418,8 +1653,13 @@ public class AveorClient {
         private float previewYaw;
         private boolean draggingPreview;
         private int lastPreviewMouseX;
+        private int selectedEmote = 0;
+        private final String[] EMOTE_NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
+        private final String[] EMOTE_ACTIONS = {"waves hello", "starts dancing", "cheers", "laughs", "starts crying", "shows off", "points ahead", "shrugs"};
+        private final String[] EMOTE_GLYPHS = {"( waving )", "<(^_^)>", "\\o/", "xD", ";_;", "FLEX!", "--->", "shrug"};
 
         Menu(boolean cosmetics) { this.activeTab = cosmetics ? 1 : 0; }
+        Menu(int tab) { this.activeTab = tab; }
 
         @Override public void initGui() {
             buttonList.clear();
@@ -1429,6 +1669,7 @@ public class AveorClient {
         }
 
         private boolean cosmeticsTab() { return activeTab == 1; }
+        private boolean emotesTab() { return activeTab == 3; }
         private int[] ids() { return cosmeticsTab() ? COSMETIC_IDS : MOD_IDS; }
         private int bodyX() { return 76; }
         private int bodyY() { return 78; }
@@ -1480,8 +1721,8 @@ public class AveorClient {
                 case ZOOM: return "Hold to zoom";
                 case PHYSICS: return "Item display physics";
                 case CHEST: return "Diamond chestplate cosmetic";
-                case CAPE1: return "Animated flame cape";
-                case CAPE2: return "Starry cape design";
+                case CAPE1: return "Flame cape with blaze icon";
+                case CAPE2: return "Night sky cape with moon & stars";
                 case WINGS: return "Animated Astral wings";
                 case CUBE: return "Floating cube companion";
                 case CHICK: return "Floating chick companion";
@@ -1548,9 +1789,11 @@ public class AveorClient {
 
         private void drawIcon(int id, int x, int y) {
             MC.getTextureManager().bindTexture(MODULE_ICONS);
-            int u = (id % 8) * 24;
-            int v = (id / 8) * 24;
-            Gui.drawModalRectWithCustomSizedTexture(x, y, u, v, 24, 24, 192F, 144F);
+            GlStateManager.enableTexture2D();
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            int u = (id % 8) * 32;
+            int v = (id / 8) * 32;
+            Gui.drawModalRectWithCustomSizedTexture(x, y, u, v, 32, 32, 256F, 192F);
             GlStateManager.color(1F, 1F, 1F, 1F);
         }
 
@@ -1602,8 +1845,8 @@ public class AveorClient {
             int x = cardX(index), y = cardY(index), w = cardWidth(), h = cardHeight();
             boolean hover = mx >= x && mx < x + w && my >= y && my < y + h;
             card(x, y, w, h, hover);
-            drawIcon(id, x + 10, y + 17);
-            int textX = x + 43;
+            drawIcon(id, x + 8, y + 13);
+            int textX = x + 47;
             int reserved = 92;
             fontRendererObj.drawString(NAMES[id], textX, y + 14,
                 0xFFF2F5FA, true);
@@ -1612,6 +1855,28 @@ public class AveorClient {
             int toggleX = x + w - 65;
             drawToggle(toggleX, y + 20, on[id]);
             drawGear(x + w - 16, y + 28);
+        }
+
+        private void drawEmotesPage(int mx, int my) {
+            fontRendererObj.drawString("EMOTES", bodyX(), 72, 0xFFF1F5FB, true);
+            fontRendererObj.drawString("Choose an emote to preview and use in chat", bodyX() + 58, 72, MUTED, false);
+            int x = bodyX(), y = bodyY();
+            for (int i = 0; i < EMOTE_NAMES.length; i++) {
+                int cx = x + (i % 2) * 190, cy = y + 12 + (i / 2) * 62;
+                boolean hover = mx >= cx && mx <= cx + 178 && my >= cy && my <= cy + 52;
+                roundedRect(cx, cy, 178, 52, 7, i == selectedEmote ? 0xFF315B91 : (hover ? 0xFF303744 : CARD));
+                fontRendererObj.drawString(EMOTE_NAMES[i], cx + 12, cy + 10, 0xFFF2F5FA, true);
+                fontRendererObj.drawString(EMOTE_GLYPHS[i], cx + 12, cy + 29, 0xFFB9C7D9, false);
+            }
+            int px = x + bodyW() - 210;
+            card(px, y + 12, 198, 276, false);
+            fontRendererObj.drawString("EMOTE PREVIEW", px + 13, y + 25, 0xFF8DBDFF, true);
+            drawCenteredString(fontRendererObj, EMOTE_NAMES[selectedEmote], px + 99, y + 88, 0xFFF2F5FA);
+            drawCenteredString(fontRendererObj, EMOTE_GLYPHS[selectedEmote], px + 99, y + 122, 0xFFFFFFFF);
+            fontRendererObj.drawString("Chat action:", px + 13, y + 174, MUTED, false);
+            fontRendererObj.drawString(fontRendererObj.trimStringToWidth("/me " + EMOTE_ACTIONS[selectedEmote], 170), px + 13, y + 191, 0xFFDCE4EF, false);
+            roundedRect(px + 14, y + 252, 170, 34, 7, ACCENT);
+            drawCenteredString(fontRendererObj, "USE EMOTE", px + 99, y + 264, 0xFFFFFFFF);
         }
 
         private void drawCosmeticPreview(int mx, int my) {
@@ -1668,6 +1933,7 @@ public class AveorClient {
             drawNavTab(bodyX() + 73, 43, 92, "Cosmetics", activeTab == 1);
             drawNavTab(bodyX() + 171, 43, 95, "HUD Editor", false);
             drawNavTab(bodyX() + 272, 43, 78, "Settings", activeTab == 2);
+            drawNavTab(bodyX() + 356, 43, 76, "Emotes", activeTab == 3);
 
             roundedRect(width - 218, 12, 198, 21, 7, BORDER);
             roundedRect(width - 217, 13, 196, 19, 6, 0xFF181A20);
@@ -1680,17 +1946,27 @@ public class AveorClient {
 
         @Override public void drawScreen(int mx, int my, float partial) {
             drawPageBackground();
-            if (activeTab == 2) {
-                card(bodyX(), bodyY(), bodyW(), 170, false);
+            if (emotesTab()) {
+                drawEmotesPage(mx, my);
+            } else if (activeTab == 2) {
+                card(bodyX(), bodyY(), bodyW(), 224, false);
                 fontRendererObj.drawString("CLIENT SETTINGS", bodyX() + 16, bodyY() + 15, 0xFFF1F5FB, true);
                 fontRendererObj.drawString("Toggle Sprint: " + Keyboard.getKeyName(sprintKeyCode),
                     bodyX() + 16, bodyY() + 42, 0xFFCAD2DE, false);
-                fontRendererObj.drawString("Zoom: " + Keyboard.getKeyName(zoomKeyCode),
+                fontRendererObj.drawString("Zoom: " + Keyboard.getKeyName(zoomKeyCode) + "   Open Emotes: " + Keyboard.getKeyName(Keyboard.KEY_B),
                     bodyX() + 16, bodyY() + 60, 0xFFCAD2DE, false);
-                fontRendererObj.drawString("FPS Boost: " + (fpsBoost ? "ON" : "OFF"),
-                    bodyX() + 16, bodyY() + 78, 0xFFCAD2DE, false);
+                fontRendererObj.drawString("FPS Boost", bodyX() + 16, bodyY() + 82, 0xFFCAD2DE, false);
+                drawToggle(bodyX() + 174, bodyY() + 78, fpsBoost);
+                fontRendererObj.drawString("Hide Boss Bar", bodyX() + 16, bodyY() + 108, 0xFFCAD2DE, false);
+                drawToggle(bodyX() + 174, bodyY() + 104, hideBossBar);
+                fontRendererObj.drawString("Low Fire", bodyX() + 16, bodyY() + 134, 0xFFCAD2DE, false);
+                drawToggle(bodyX() + 174, bodyY() + 130, lowFire);
+                roundedRect(bodyX() + 16, bodyY() + 164, 130, 25, 6, ACCENT);
+                fontRendererObj.drawString("Screenshot Viewer", bodyX() + 29, bodyY() + 173, 0xFFFFFFFF, true);
+                roundedRect(bodyX() + 154, bodyY() + 164, 100, 25, 6, 0xFF39445A);
+                fontRendererObj.drawString("Clips", bodyX() + 188, bodyY() + 173, 0xFFFFFFFF, true);
                 fontRendererObj.drawString("Settings are saved in config/aveorclient.properties",
-                    bodyX() + 16, bodyY() + 108, MUTED, false);
+                    bodyX() + 16, bodyY() + 202, MUTED, false);
             } else {
                 fontRendererObj.drawString(activeTab == 0 ? "MODULES" : "COSMETICS",
                     bodyX(), 72, 0xFFF1F5FB, true);
@@ -1721,13 +1997,48 @@ public class AveorClient {
             if (button == 0 && my >= 43 && my <= 67) {
                 if (mx >= bodyX() && mx < bodyX() + 70) { activeTab = 0; scroll = 0; }
                 else if (mx >= bodyX() + 73 && mx < bodyX() + 167) { activeTab = 1; scroll = 0; }
-                else if (mx >= bodyX() + 171 && mx < bodyX() + 266) {
-                    MC.displayGuiScreen(new HudEditor());
-                } else if (mx >= bodyX() + 272 && mx < bodyX() + 350) {
-                    activeTab = 2;
-                }
+                else if (mx >= bodyX() + 171 && mx < bodyX() + 270) { MC.displayGuiScreen(new HudEditor()); }
+                else if (mx >= bodyX() + 272 && mx < bodyX() + 352) { activeTab = 2; }
+                else if (mx >= bodyX() + 356 && mx < bodyX() + 434) { activeTab = 3; scroll = 0; }
                 searchField.setText("");
                 return;
+            }
+            if (button == 0 && emotesTab()) {
+                int ex = bodyX(), ey = bodyY();
+                for (int i = 0; i < EMOTE_NAMES.length; i++) {
+                    int cx = ex + (i % 2) * 190, cy = ey + 12 + (i / 2) * 62;
+                    if (mx >= cx && mx <= cx + 178 && my >= cy && my <= cy + 52) { selectedEmote = i; return; }
+                }
+                if (mx >= ex + bodyW() - 190 && mx <= ex + bodyW() - 20 && my >= ey + 252 && my <= ey + 286) {
+                    if (MC.thePlayer != null) MC.thePlayer.sendChatMessage("/me " + EMOTE_ACTIONS[selectedEmote] + ".");
+                    return;
+                }
+            }
+            if (button == 0 && activeTab == 2) {
+                int sx = bodyX(), sy = bodyY();
+                if (mx >= sx + 150 && mx <= sx + 220 && my >= sy + 74 && my <= sy + 98) {
+                    fpsBoost = !fpsBoost;
+                    save();
+                    return;
+                }
+                if (mx >= sx + 150 && mx <= sx + 220 && my >= sy + 100 && my <= sy + 124) {
+                    hideBossBar = !hideBossBar;
+                    save();
+                    return;
+                }
+                if (mx >= sx + 150 && mx <= sx + 220 && my >= sy + 126 && my <= sy + 150) {
+                    lowFire = !lowFire;
+                    save();
+                    return;
+                }
+                if (my >= sy + 160 && my <= sy + 193 && mx >= sx + 12 && mx <= sx + 150) {
+                    MC.displayGuiScreen(new ScreenshotViewer());
+                    return;
+                }
+                if (my >= sy + 160 && my <= sy + 193 && mx >= sx + 150 && mx <= sx + 270) {
+                    openAveorFolder(new File(MC.mcDataDir, "clips"));
+                    return;
+                }
             }
             if (button == 0 && cosmeticsTab() && my >= 44 && my <= 66
                     && mx >= previewX() + 4 && mx <= previewX() + previewW() - 4) {
@@ -1806,6 +2117,321 @@ public class AveorClient {
         }
         @Override public void onGuiClosed() { save(); }
         @Override public boolean doesGuiPauseGame() { return false; }
+    }
+
+    /**
+     * Radial emote wheel opened with the B key.
+     * Move the mouse to highlight a sector, left-click to send /me and close.
+     * Escape or right-click cancels.
+     */
+    private class EmoteWheel extends GuiScreen {
+        private static final String[] NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
+        private static final String[] ACTIONS = {
+            "waves hello", "starts dancing", "cheers", "laughs",
+            "starts crying", "shows off", "points ahead", "shrugs"
+        };
+        private static final String[] GLYPHS = {
+            "( waving )", "<(^_^)>", "\\o/", "xD",
+            ";_;", "FLEX!", "--->", "shrug"
+        };
+        private static final int COUNT = 8;
+        private static final float OUTER = 110F;
+        private static final float INNER = 42F;
+        private int hovered = -1;
+
+        @Override public void drawScreen(int mx, int my, float partial) {
+            // Dim background so the world is still visible behind the wheel
+            drawGradientRect(0, 0, width, height, 0xAA0A0E16, 0xAA0A0E16);
+
+            int cx = width / 2;
+            int cy = height / 2;
+            hovered = angleToIndex(mx, my, cx, cy);
+
+            // Outer ring fill
+            drawRing(cx, cy, INNER, OUTER, 0xE0181C28);
+
+            // Sector highlights and dividers
+            for (int i = 0; i < COUNT; i++) {
+                float a0 = (float) (i * Math.PI * 2.0 / COUNT - Math.PI / 2.0 - Math.PI / COUNT);
+                float a1 = a0 + (float) (Math.PI * 2.0 / COUNT);
+                int color = (i == hovered) ? 0xE02B7FFF : 0x00000000;
+                if (i == hovered) {
+                    drawSector(cx, cy, INNER + 2, OUTER - 2, a0 + 0.02F, a1 - 0.02F, color);
+                }
+                // Divider lines
+                float mid = a0;
+                float dx = (float) Math.cos(mid);
+                float dy = (float) Math.sin(mid);
+                drawLine(cx + dx * INNER, cy + dy * INNER, cx + dx * OUTER, cy + dy * OUTER, 0x55FFFFFF);
+            }
+
+            // Inner circle
+            drawFilledCircle(cx, cy, INNER - 2, 0xF011141B);
+            drawCenteredString(fontRendererObj, "EMOTES", cx, cy - 6, 0xFFF1F5FB);
+            drawCenteredString(fontRendererObj, "B to close", cx, cy + 6, 0xFF9299A7);
+
+            // Labels around the ring
+            for (int i = 0; i < COUNT; i++) {
+                float mid = (float) (i * Math.PI * 2.0 / COUNT - Math.PI / 2.0);
+                float r = (INNER + OUTER) * 0.5F;
+                int lx = cx + (int) (Math.cos(mid) * r);
+                int ly = cy + (int) (Math.sin(mid) * r);
+                int col = (i == hovered) ? 0xFFFFFFFF : 0xFFDCE4EF;
+                drawCenteredString(fontRendererObj, NAMES[i], lx, ly - 10, col);
+                drawCenteredString(fontRendererObj, GLYPHS[i], lx, ly + 2, (i == hovered) ? 0xFFB8D4FF : 0xFF8A93A5);
+            }
+
+            // Tooltip for hovered emote
+            if (hovered >= 0) {
+                String tip = "/me " + ACTIONS[hovered] + ".";
+                int tw = fontRendererObj.getStringWidth(tip);
+                int tx = cx - tw / 2;
+                int ty = cy + (int) OUTER + 18;
+                drawRect(tx - 6, ty - 3, tx + tw + 6, ty + 12, 0xE0181C28);
+                fontRendererObj.drawString(tip, tx, ty, 0xFFDCE4EF, false);
+            }
+
+            super.drawScreen(mx, my, partial);
+        }
+
+        private int angleToIndex(int mx, int my, int cx, int cy) {
+            double dx = mx - cx;
+            double dy = my - cy;
+            double dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < INNER || dist > OUTER + 20) return -1;
+            double ang = Math.atan2(dy, dx); // -PI .. PI, 0 = east
+            // Rotate so 0 is top (north), then map to 0..COUNT
+            ang = ang + Math.PI / 2.0;
+            if (ang < 0) ang += Math.PI * 2.0;
+            int idx = (int) (ang / (Math.PI * 2.0 / COUNT));
+            if (idx < 0) idx = 0;
+            if (idx >= COUNT) idx = COUNT - 1;
+            return idx;
+        }
+
+        private void drawSector(int cx, int cy, float inner, float outer, float a0, float a1, int argb) {
+            float a = ((argb >> 24) & 255) / 255F;
+            float r = ((argb >> 16) & 255) / 255F;
+            float g = ((argb >> 8) & 255) / 255F;
+            float b = (argb & 255) / 255F;
+            GlStateManager.enableBlend();
+            GlStateManager.disableTexture2D();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GL11.glColor4f(r, g, b, a);
+            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+            int steps = 16;
+            for (int i = 0; i <= steps; i++) {
+                float t = a0 + (a1 - a0) * i / steps;
+                float cos = (float) Math.cos(t);
+                float sin = (float) Math.sin(t);
+                GL11.glVertex2f(cx + cos * outer, cy + sin * outer);
+                GL11.glVertex2f(cx + cos * inner, cy + sin * inner);
+            }
+            GL11.glEnd();
+            GlStateManager.enableTexture2D();
+            GlStateManager.disableBlend();
+            GL11.glColor4f(1F, 1F, 1F, 1F);
+        }
+
+        private void drawRing(int cx, int cy, float inner, float outer, int argb) {
+            drawSector(cx, cy, inner, outer, 0F, (float) (Math.PI * 2.0), argb);
+        }
+
+        private void drawFilledCircle(int cx, int cy, float radius, int argb) {
+            float a = ((argb >> 24) & 255) / 255F;
+            float r = ((argb >> 16) & 255) / 255F;
+            float g = ((argb >> 8) & 255) / 255F;
+            float b = (argb & 255) / 255F;
+            GlStateManager.enableBlend();
+            GlStateManager.disableTexture2D();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GL11.glColor4f(r, g, b, a);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            GL11.glVertex2f(cx, cy);
+            int steps = 32;
+            for (int i = 0; i <= steps; i++) {
+                float t = (float) (Math.PI * 2.0 * i / steps);
+                GL11.glVertex2f(cx + (float) Math.cos(t) * radius, cy + (float) Math.sin(t) * radius);
+            }
+            GL11.glEnd();
+            GlStateManager.enableTexture2D();
+            GlStateManager.disableBlend();
+            GL11.glColor4f(1F, 1F, 1F, 1F);
+        }
+
+        private void drawLine(float x1, float y1, float x2, float y2, int argb) {
+            float a = ((argb >> 24) & 255) / 255F;
+            float r = ((argb >> 16) & 255) / 255F;
+            float g = ((argb >> 8) & 255) / 255F;
+            float b = (argb & 255) / 255F;
+            GlStateManager.enableBlend();
+            GlStateManager.disableTexture2D();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GL11.glColor4f(r, g, b, a);
+            GL11.glLineWidth(1.5F);
+            GL11.glBegin(GL11.GL_LINES);
+            GL11.glVertex2f(x1, y1);
+            GL11.glVertex2f(x2, y2);
+            GL11.glEnd();
+            GL11.glLineWidth(1F);
+            GlStateManager.enableTexture2D();
+            GlStateManager.disableBlend();
+            GL11.glColor4f(1F, 1F, 1F, 1F);
+        }
+
+        @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
+            if (button == 0 && hovered >= 0) {
+                if (MC.thePlayer != null) {
+                    MC.thePlayer.sendChatMessage("/me " + ACTIONS[hovered] + ".");
+                }
+                MC.displayGuiScreen(null);
+                return;
+            }
+            if (button == 1) {
+                MC.displayGuiScreen(null);
+                return;
+            }
+            super.mouseClicked(mx, my, button);
+        }
+
+        @Override protected void keyTyped(char typedChar, int keyCode) throws IOException {
+            if (keyCode == Keyboard.KEY_ESCAPE || keyCode == Keyboard.KEY_B) {
+                MC.displayGuiScreen(null);
+                return;
+            }
+            super.keyTyped(typedChar, keyCode);
+        }
+
+        @Override public boolean doesGuiPauseGame() { return false; }
+    }
+
+    /** In-client screenshot browser with a preview and file renaming. */
+    private class ScreenshotViewer extends GuiScreen {
+        private final File folder = new File(MC.mcDataDir, "screenshots");
+        private final List<File> screenshots = new ArrayList<File>();
+        private int selected = -1;
+        private int scroll;
+        private GuiTextField renameField;
+        private ResourceLocation previewTexture;
+        private DynamicTexture dynamicTexture;
+        private int previewImageWidth, previewImageHeight;
+        private String status = "Select a screenshot to preview or rename it.";
+
+        @Override public void initGui() {
+            buttonList.clear();
+            if (!folder.exists()) folder.mkdirs();
+            refreshFiles();
+            renameField = new GuiTextField(20, fontRendererObj, width - 172, height - 55, 150, 18);
+            renameField.setMaxStringLength(100);
+            if (selected >= 0 && selected < screenshots.size()) {
+                String name = screenshots.get(selected).getName();
+                renameField.setText(name.substring(0, name.lastIndexOf('.')));
+            }
+            buttonList.add(new GuiButton(1, width - 172, height - 31, 72, 20, "Rename"));
+            buttonList.add(new GuiButton(2, width - 94, height - 31, 72, 20, "Open Folder"));
+            buttonList.add(new GuiButton(3, 12, height - 31, 70, 20, "Refresh"));
+        }
+
+        private void refreshFiles() {
+            screenshots.clear();
+            File[] files = folder.listFiles();
+            if (files != null) {
+                for (File file : files) {
+                    String n = file.getName().toLowerCase(Locale.ROOT);
+                    if (file.isFile() && (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg"))) screenshots.add(file);
+                }
+            }
+            java.util.Collections.sort(screenshots, new java.util.Comparator<File>() {
+                public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
+            });
+            if (selected >= screenshots.size()) selected = screenshots.size() - 1;
+        }
+
+        private void loadPreview() {
+            if (selected < 0 || selected >= screenshots.size()) return;
+            try {
+                BufferedImage image = ImageIO.read(screenshots.get(selected));
+                if (image == null) { status = "Could not read that image."; return; }
+                previewImageWidth = image.getWidth();
+                previewImageHeight = image.getHeight();
+                dynamicTexture = new DynamicTexture(image);
+                previewTexture = MC.getTextureManager().getDynamicTextureLocation("aveor_screenshot_preview", dynamicTexture);
+                String name = screenshots.get(selected).getName();
+                renameField.setText(name.substring(0, name.lastIndexOf('.')));
+                status = image.getWidth() + " x " + image.getHeight() + "  •  " + name;
+            } catch (IOException ex) { status = "Could not load screenshot."; }
+        }
+
+        @Override protected void actionPerformed(GuiButton button) throws IOException {
+            if (button.id == 2) { openAveorFolder(folder); return; }
+            if (button.id == 3) { refreshFiles(); selected = -1; previewTexture = null; status = "Screenshot list refreshed."; return; }
+            if (button.id == 1) {
+                if (selected < 0 || selected >= screenshots.size()) { status = "Select a screenshot first."; return; }
+                String base = renameField.getText().trim().replaceAll("[\\\\/:*?\"<>|]", "_");
+                if (base.isEmpty() || base.equals(".") || base.equals("..")) { status = "Enter a valid filename."; return; }
+                File oldFile = screenshots.get(selected);
+                String oldName = oldFile.getName();
+                String ext = oldName.substring(oldName.lastIndexOf('.'));
+                File newFile = new File(folder, base + ext);
+                if (newFile.exists() && !newFile.equals(oldFile)) { status = "A screenshot with that name already exists."; return; }
+                if (oldFile.renameTo(newFile)) { refreshFiles(); selected = screenshots.indexOf(newFile); loadPreview(); status = "Screenshot renamed."; }
+                else status = "Rename failed. Check file permissions.";
+            }
+        }
+
+        @Override public void drawScreen(int mx, int my, float partial) {
+            drawGradientRect(0, 0, width, height, 0xFF10141B, 0xFF171D29);
+            drawCenteredString(fontRendererObj, "SCREENSHOT VIEWER", width / 2, 12, 0xFFF1F5FB);
+            drawRect(10, 34, width / 2 - 8, height - 62, 0xFF202632);
+            drawRect(width / 2, 34, width - 10, height - 62, 0xFF202632);
+            int visible = Math.max(1, (height - 104) / 22);
+            for (int i = scroll; i < screenshots.size() && i < scroll + visible; i++) {
+                int y = 40 + (i - scroll) * 22;
+                if (i == selected) drawRect(14, y - 2, width / 2 - 12, y + 18, 0xFF315B91);
+                String name = screenshots.get(i).getName();
+                fontRendererObj.drawString(fontRendererObj.trimStringToWidth(name, width / 2 - 32), 20, y + 3, i == selected ? 0xFFFFFFFF : 0xFFD0D7E2, false);
+            }
+            if (screenshots.isEmpty()) fontRendererObj.drawString("No screenshots found", 24, 52, 0xFFADB7C6, false);
+            if (previewTexture != null) {
+                MC.getTextureManager().bindTexture(previewTexture);
+                int maxW = width / 2 - 38, maxH = height - 130;
+                try {
+                    BufferedImage img = ImageIO.read(screenshots.get(selected));
+                    float scale = Math.min((float)maxW / img.getWidth(), (float)maxH / img.getHeight());
+                    int w = Math.max(1, (int)(img.getWidth() * scale)), h = Math.max(1, (int)(img.getHeight() * scale));
+                    Gui.drawModalRectWithCustomSizedTexture(width * 3 / 4 - w / 2, 48 + (maxH - h) / 2, 0, 0, w, h, previewImageWidth, previewImageHeight);
+                } catch (Exception ignored) { }
+            } else drawCenteredString(fontRendererObj, "Choose an image from the list", width * 3 / 4, height / 2, 0xFFADB7C6);
+            fontRendererObj.drawString(status, 12, height - 52, 0xFFADB7C6, false);
+            renameField.drawTextBox();
+            if (renameField.getText().isEmpty() && !renameField.isFocused()) fontRendererObj.drawString("New screenshot name", renameField.xPosition + 4, renameField.yPosition + 5, 0xFF7D8796, false);
+            super.drawScreen(mx, my, partial);
+        }
+
+        @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
+            renameField.mouseClicked(mx, my, button);
+            if (button == 0 && mx >= 14 && mx < width / 2 - 12 && my >= 38 && my < height - 62) {
+                int index = scroll + (my - 40) / 22;
+                if (index >= 0 && index < screenshots.size()) { selected = index; loadPreview(); }
+            }
+            super.mouseClicked(mx, my, button);
+        }
+
+        @Override protected void keyTyped(char c, int key) throws IOException {
+            if (renameField.textboxKeyTyped(c, key)) return;
+            if (key == Keyboard.KEY_ESCAPE) { MC.displayGuiScreen(new Menu(false)); return; }
+            if (key == Keyboard.KEY_UP) scroll = Math.max(0, scroll - 1);
+            if (key == Keyboard.KEY_DOWN) scroll = Math.min(Math.max(0, screenshots.size() - 1), scroll + 1);
+            super.keyTyped(c, key);
+        }
+
+        @Override public void handleMouseInput() throws IOException {
+            super.handleMouseInput();
+            int wheel = Mouse.getEventDWheel();
+            if (wheel != 0) scroll = Math.max(0, Math.min(Math.max(0, screenshots.size() - 1), scroll + (wheel > 0 ? -1 : 1) * 3));
+        }
+
+        @Override public boolean doesGuiPauseGame() { return true; }
     }
 
     private class HudEditor extends GuiScreen {

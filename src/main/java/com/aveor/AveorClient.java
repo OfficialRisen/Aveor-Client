@@ -332,7 +332,7 @@ public class AveorClient {
             MC.displayGuiScreen(new Menu(false));
         }
         if (emoteKey.isPressed() && MC.currentScreen == null) {
-            MC.displayGuiScreen(new Menu(3));
+            MC.displayGuiScreen(new EmoteWheel());
         }
 
         // A single key press toggles once; avoid a per-tick while-loop.
@@ -1039,9 +1039,6 @@ public class AveorClient {
         }
 
         private void renderCape(int id, float time, float movement, float walk) {
-            int base = configuredColor(id);
-            int accent = id == CAPE1 ? 0xFFFF8A36 : (id == CAPE2 ? 0xFFA9D9FF : 0xFFDCC2FF);
-            int deep = shade(base, 0.48F);
             final int segments = 12;
             float[] sway = new float[segments + 1];
             for (int i = 0; i <= segments; i++) {
@@ -1049,7 +1046,20 @@ public class AveorClient {
                 float walking = walk * 0.009F * i;
                 sway[i] = wave * (0.010F + movement * 0.042F) + walking;
             }
-            // Dark underlayer gives the cape a crisp silhouette and depth.
+
+            if (id == CAPE1) {
+                renderFlameCape(time, sway, segments);
+                return;
+            }
+            if (id == CAPE2) {
+                renderStarCape(time, sway, segments);
+                return;
+            }
+
+            // Purple / default cape (unchanged style)
+            int base = configuredColor(id);
+            int accent = 0xFFDCC2FF;
+            int deep = shade(base, 0.48F);
             quad(new float[]{-0.265F,0.045F,0.008F}, new float[]{0.265F,0.045F,0.008F},
                  new float[]{0.265F,1.325F,0.015F}, new float[]{-0.265F,1.325F,0.015F}, deep, 0.98F);
             for (int i = 0; i < segments; i++) {
@@ -1060,21 +1070,14 @@ public class AveorClient {
                 int band = (i % 3 == 0) ? shade(base, 1.12F) : base;
                 quad(new float[]{-0.25F,y0,z0}, new float[]{0.25F,y0,z0},
                      new float[]{0.25F,y1,z1}, new float[]{-0.25F,y1,z1}, band, 1F);
-                // Narrow animated lower hem; purple set gets a cool luminous edge.
-                int hem = id == PURPLE_CAPE ? 0xFFBFA0FF : accent;
+                int hem = 0xFFBFA0FF;
                 float hemY = y1 - 0.018F + (float)Math.sin(time * 0.12F + i) * 0.004F;
                 quad(new float[]{-0.25F,hemY,z1+0.006F}, new float[]{0.25F,hemY,z1+0.006F},
                      new float[]{0.25F,y1+0.012F,z1+0.007F}, new float[]{-0.25F,y1+0.012F,z1+0.007F}, hem, 0.92F);
-                if (id == CAPE1) {
-                    float flame = 0.025F + 0.026F * (float)Math.sin(time * 0.16F + i * 0.7F);
-                    quad(new float[]{-0.25F,y1-0.065F,z1+0.012F}, new float[]{0.25F,y1-0.065F,z1+0.012F},
-                         new float[]{0.25F,y1+flame,z1+0.015F}, new float[]{-0.25F,y1+flame,z1+0.015F}, accent, 0.9F);
-                }
             }
             if (id == PURPLE_CAPE) renderAstralCapeTexture(sway);
 
-            // Tailored piping and a signature vertical strip.
-            glColor(id == PURPLE_CAPE ? 0xE8C7FF : accent, 0.96F);
+            glColor(0xE8C7FF, 0.96F);
             GL11.glLineWidth(2F);
             for (int side = -1; side <= 1; side += 2) {
                 GL11.glBegin(GL11.GL_LINE_STRIP);
@@ -1092,15 +1095,193 @@ public class AveorClient {
             GL11.glEnd();
             GL11.glLineWidth(1F);
 
-            if (id == CAPE2 || id == PURPLE_CAPE) {
-                for (int i = 0; i < 7; i++) {
-                    float sx = (i % 2 == 0 ? -0.13F : 0.13F);
-                    float sy = 0.16F + i * 0.15F;
-                    float z = 0.035F + sway[Math.min(segments, i + 1)];
-                    drawStar(sx, sy, z, id == PURPLE_CAPE ? 0.027F : 0.023F,
-                        id == PURPLE_CAPE ? 0xF4E4FF : accent, 0.95F);
+            for (int i = 0; i < 7; i++) {
+                float sx = (i % 2 == 0 ? -0.13F : 0.13F);
+                float sy = 0.16F + i * 0.15F;
+                float z = 0.035F + sway[Math.min(segments, i + 1)];
+                drawStar(sx, sy, z, 0.027F, 0xF4E4FF, 0.95F);
+            }
+        }
+
+        /** Charcoal cape with rising flames and a central blaze face icon. */
+        private void renderFlameCape(float time, float[] sway, int segments) {
+            int charcoal = 0xFF1A1210;
+            int soot = 0xFF2A1814;
+            int ember = 0xFFFF6A1A;
+            int flame = 0xFFFF9A2E;
+            int tip = 0xFFFFE08A;
+            int deepRed = 0xFFC42810;
+
+            // Dark body
+            quad(new float[]{-0.27F,0.04F,0.006F}, new float[]{0.27F,0.04F,0.006F},
+                 new float[]{0.27F,1.33F,0.012F}, new float[]{-0.27F,1.33F,0.012F}, charcoal, 0.98F);
+            for (int i = 0; i < segments; i++) {
+                float y0 = 0.05F + i * 0.105F;
+                float y1 = y0 + 0.108F;
+                float z0 = 0.016F + sway[i];
+                float z1 = 0.016F + sway[i + 1];
+                int band = (i % 2 == 0) ? soot : charcoal;
+                quad(new float[]{-0.255F,y0,z0}, new float[]{0.255F,y0,z0},
+                     new float[]{0.255F,y1,z1}, new float[]{-0.255F,y1,z1}, band, 1F);
+
+                // Multi-layer flame tongues along the lower half
+                if (i >= 5) {
+                    float flicker = (float)Math.sin(time * 0.22F + i * 0.9F);
+                    float rise = 0.04F + 0.035F * (0.55F + 0.45F * flicker);
+                    float zf = z1 + 0.014F;
+                    // deep red base
+                    quad(new float[]{-0.22F,y1-0.08F,zf}, new float[]{0.22F,y1-0.08F,zf},
+                         new float[]{0.18F,y1+rise*0.55F,zf+0.004F}, new float[]{-0.18F,y1+rise*0.55F,zf+0.004F},
+                         deepRed, 0.88F);
+                    // orange body
+                    float ox = 0.14F + 0.02F * (float)Math.sin(time * 0.31F + i);
+                    quad(new float[]{-ox,y1-0.05F,zf+0.003F}, new float[]{ox,y1-0.05F,zf+0.003F},
+                         new float[]{ox*0.7F,y1+rise,zf+0.007F}, new float[]{-ox*0.7F,y1+rise,zf+0.007F},
+                         flame, 0.9F);
+                    // yellow tips
+                    float tx = 0.07F;
+                    quad(new float[]{-tx,y1+0.01F,zf+0.006F}, new float[]{tx,y1+0.01F,zf+0.006F},
+                         new float[]{tx*0.4F,y1+rise*1.15F,zf+0.01F}, new float[]{-tx*0.4F,y1+rise*1.15F,zf+0.01F},
+                         tip, 0.85F);
                 }
             }
+
+            // Ember edge piping
+            glColor(ember, 0.9F);
+            GL11.glLineWidth(2.2F);
+            for (int side = -1; side <= 1; side += 2) {
+                GL11.glBegin(GL11.GL_LINE_STRIP);
+                for (int i = 0; i <= segments; i++) {
+                    float y = 0.05F + i * 0.105F;
+                    vertex(side * 0.255F, y, 0.028F + sway[i]);
+                }
+                GL11.glEnd();
+            }
+            GL11.glLineWidth(1F);
+
+            // Central blaze face icon
+            drawBlazeIcon(0F, 0.55F, 0.04F + sway[5], time);
+        }
+
+        /** Night-sky cape with crescent moon and twinkling stars. */
+        private void renderStarCape(float time, float[] sway, int segments) {
+            int night = 0xFF0B1224;
+            int deep = 0xFF152038;
+            int mid = 0xFF1C2A4A;
+            int moon = 0xFFF0F4FF;
+            int moonGlow = 0xFFA8C4FF;
+            int starBright = 0xFFFFF8E7;
+            int starSoft = 0xFFC8D8FF;
+
+            // Night underlayer
+            quad(new float[]{-0.27F,0.04F,0.006F}, new float[]{0.27F,0.04F,0.006F},
+                 new float[]{0.27F,1.33F,0.012F}, new float[]{-0.27F,1.33F,0.012F}, night, 0.98F);
+            for (int i = 0; i < segments; i++) {
+                float y0 = 0.05F + i * 0.105F;
+                float y1 = y0 + 0.108F;
+                float z0 = 0.016F + sway[i];
+                float z1 = 0.016F + sway[i + 1];
+                // subtle vertical gradient: deeper near top, slightly lighter lower
+                int band = (i < 4) ? night : (i < 8 ? deep : mid);
+                quad(new float[]{-0.255F,y0,z0}, new float[]{0.255F,y0,z0},
+                     new float[]{0.255F,y1,z1}, new float[]{-0.255F,y1,z1}, band, 1F);
+            }
+
+            // Soft border
+            glColor(0xFF3A4A70, 0.85F);
+            GL11.glLineWidth(1.8F);
+            for (int side = -1; side <= 1; side += 2) {
+                GL11.glBegin(GL11.GL_LINE_STRIP);
+                for (int i = 0; i <= segments; i++) {
+                    float y = 0.05F + i * 0.105F;
+                    vertex(side * 0.255F, y, 0.027F + sway[i]);
+                }
+                GL11.glEnd();
+            }
+            GL11.glLineWidth(1F);
+
+            // Crescent moon (upper-left area of cape)
+            float mz = 0.038F + sway[3];
+            drawCrescentMoon(-0.09F, 0.32F, mz, 0.085F, moon, moonGlow, time);
+
+            // Scattered stars of mixed sizes (fixed positions so they feel painted on)
+            float[][] stars = {
+                {0.12F, 0.22F, 0.018F},
+                {-0.16F, 0.48F, 0.014F},
+                {0.08F, 0.55F, 0.022F},
+                {-0.05F, 0.70F, 0.012F},
+                {0.16F, 0.78F, 0.016F},
+                {-0.14F, 0.92F, 0.011F},
+                {0.04F, 1.02F, 0.019F},
+                {-0.18F, 1.12F, 0.013F},
+                {0.14F, 1.18F, 0.015F},
+                {0.00F, 0.40F, 0.010F},
+                {-0.10F, 0.62F, 0.009F},
+                {0.18F, 0.95F, 0.011F}
+            };
+            for (int i = 0; i < stars.length; i++) {
+                float sx = stars[i][0];
+                float sy = stars[i][1];
+                int si = Math.min(segments, Math.max(0, (int)((sy - 0.05F) / 0.105F)));
+                float sz = 0.036F + sway[si];
+                float pulse = 0.75F + 0.25F * (float)Math.sin(time * 0.18F + i * 1.7F);
+                int col = (i % 3 == 0) ? starBright : starSoft;
+                drawStar(sx, sy, sz, stars[i][2] * pulse, col, 0.95F);
+            }
+        }
+
+        /** Simple blaze-style face: round head, two eyes, smile, with a warm glow. */
+        private void drawBlazeIcon(float x, float y, float z, float time) {
+            float pulse = 0.92F + 0.08F * (float)Math.sin(time * 0.25F);
+            // outer glow disc
+            drawDisc(x, y, z - 0.002F, 0.11F, 0xFFFF6A20, 0.35F * pulse, 20);
+            // head
+            drawDisc(x, y, z, 0.085F, 0xFFFFB84A, 0.95F, 20);
+            // inner face plate
+            drawDisc(x, y, z + 0.004F, 0.068F, 0xFFFFD080, 1F, 18);
+            // eyes (dark)
+            float eyeY = y - 0.018F;
+            drawDisc(x - 0.028F, eyeY, z + 0.008F, 0.014F, 0xFF2A1208, 1F, 10);
+            drawDisc(x + 0.028F, eyeY, z + 0.008F, 0.014F, 0xFF2A1208, 1F, 10);
+            // eye highlights
+            drawDisc(x - 0.024F, eyeY - 0.004F, z + 0.01F, 0.005F, 0xFFFFF0C0, 0.9F, 8);
+            drawDisc(x + 0.032F, eyeY - 0.004F, z + 0.01F, 0.005F, 0xFFFFF0C0, 0.9F, 8);
+            // smile arc (simple quads approximating a curve)
+            float smileY = y + 0.028F;
+            for (int i = -3; i <= 3; i++) {
+                float t = i / 3F;
+                float sx = x + t * 0.038F;
+                float sy = smileY + t * t * 0.012F;
+                drawDisc(sx, sy, z + 0.008F, 0.007F, 0xFF3A1808, 1F, 8);
+            }
+            // small flame tufts above the head
+            float tuft = 0.02F + 0.01F * (float)Math.sin(time * 0.35F);
+            quad(new float[]{x-0.03F,y-0.09F,z}, new float[]{x+0.03F,y-0.09F,z},
+                 new float[]{x+0.012F,y-0.09F-tuft-0.03F,z+0.002F}, new float[]{x-0.012F,y-0.09F-tuft-0.03F,z+0.002F},
+                 0xFFFF8A30, 0.9F);
+            quad(new float[]{x-0.015F,y-0.09F-0.01F,z+0.001F}, new float[]{x+0.015F,y-0.09F-0.01F,z+0.001F},
+                 new float[]{x+0.005F,y-0.09F-tuft-0.05F,z+0.003F}, new float[]{x-0.005F,y-0.09F-tuft-0.05F,z+0.003F},
+                 0xFFFFE090, 0.85F);
+        }
+
+        /** Crescent moon drawn as two overlapping discs (moon minus cutout). */
+        private void drawCrescentMoon(float x, float y, float z, float radius, int moonRgb, int glowRgb, float time) {
+            float pulse = 0.9F + 0.1F * (float)Math.sin(time * 0.12F);
+            drawDisc(x, y, z - 0.003F, radius * 1.35F, glowRgb, 0.28F * pulse, 24);
+            drawDisc(x, y, z, radius, moonRgb, 0.98F, 24);
+            // cutout shifted to form crescent
+            drawDisc(x + radius * 0.38F, y - radius * 0.08F, z + 0.002F, radius * 0.78F, 0xFF0B1224, 1F, 24);
+        }
+
+        private void drawDisc(float x, float y, float z, float radius, int rgb, float alpha, int slices) {
+            glColor(rgb, alpha);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            vertex(x, y, z);
+            for (int i = 0; i <= slices; i++) {
+                double a = Math.PI * 2D * i / slices;
+                vertex(x + (float)Math.cos(a) * radius, y + (float)Math.sin(a) * radius, z);
+            }
+            GL11.glEnd();
         }
 
         private void renderAstralCapeTexture(float[] sway) {
@@ -1540,8 +1721,8 @@ public class AveorClient {
                 case ZOOM: return "Hold to zoom";
                 case PHYSICS: return "Item display physics";
                 case CHEST: return "Diamond chestplate cosmetic";
-                case CAPE1: return "Animated flame cape";
-                case CAPE2: return "Starry cape design";
+                case CAPE1: return "Flame cape with blaze icon";
+                case CAPE2: return "Night sky cape with moon & stars";
                 case WINGS: return "Animated Astral wings";
                 case CUBE: return "Floating cube companion";
                 case CHICK: return "Floating chick companion";
@@ -1935,6 +2116,192 @@ public class AveorClient {
             if (searchField != null) searchField.updateCursorCounter();
         }
         @Override public void onGuiClosed() { save(); }
+        @Override public boolean doesGuiPauseGame() { return false; }
+    }
+
+    /**
+     * Radial emote wheel opened with the B key.
+     * Move the mouse to highlight a sector, left-click to send /me and close.
+     * Escape or right-click cancels.
+     */
+    private class EmoteWheel extends GuiScreen {
+        private static final String[] NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
+        private static final String[] ACTIONS = {
+            "waves hello", "starts dancing", "cheers", "laughs",
+            "starts crying", "shows off", "points ahead", "shrugs"
+        };
+        private static final String[] GLYPHS = {
+            "( waving )", "<(^_^)>", "\\o/", "xD",
+            ";_;", "FLEX!", "--->", "shrug"
+        };
+        private static final int COUNT = 8;
+        private static final float OUTER = 110F;
+        private static final float INNER = 42F;
+        private int hovered = -1;
+
+        @Override public void drawScreen(int mx, int my, float partial) {
+            // Dim background so the world is still visible behind the wheel
+            drawGradientRect(0, 0, width, height, 0xAA0A0E16, 0xAA0A0E16);
+
+            int cx = width / 2;
+            int cy = height / 2;
+            hovered = angleToIndex(mx, my, cx, cy);
+
+            // Outer ring fill
+            drawRing(cx, cy, INNER, OUTER, 0xE0181C28);
+
+            // Sector highlights and dividers
+            for (int i = 0; i < COUNT; i++) {
+                float a0 = (float) (i * Math.PI * 2.0 / COUNT - Math.PI / 2.0 - Math.PI / COUNT);
+                float a1 = a0 + (float) (Math.PI * 2.0 / COUNT);
+                int color = (i == hovered) ? 0xE02B7FFF : 0x00000000;
+                if (i == hovered) {
+                    drawSector(cx, cy, INNER + 2, OUTER - 2, a0 + 0.02F, a1 - 0.02F, color);
+                }
+                // Divider lines
+                float mid = a0;
+                float dx = (float) Math.cos(mid);
+                float dy = (float) Math.sin(mid);
+                drawLine(cx + dx * INNER, cy + dy * INNER, cx + dx * OUTER, cy + dy * OUTER, 0x55FFFFFF);
+            }
+
+            // Inner circle
+            drawFilledCircle(cx, cy, INNER - 2, 0xF011141B);
+            drawCenteredString(fontRendererObj, "EMOTES", cx, cy - 6, 0xFFF1F5FB);
+            drawCenteredString(fontRendererObj, "B to close", cx, cy + 6, 0xFF9299A7);
+
+            // Labels around the ring
+            for (int i = 0; i < COUNT; i++) {
+                float mid = (float) (i * Math.PI * 2.0 / COUNT - Math.PI / 2.0);
+                float r = (INNER + OUTER) * 0.5F;
+                int lx = cx + (int) (Math.cos(mid) * r);
+                int ly = cy + (int) (Math.sin(mid) * r);
+                int col = (i == hovered) ? 0xFFFFFFFF : 0xFFDCE4EF;
+                drawCenteredString(fontRendererObj, NAMES[i], lx, ly - 10, col);
+                drawCenteredString(fontRendererObj, GLYPHS[i], lx, ly + 2, (i == hovered) ? 0xFFB8D4FF : 0xFF8A93A5);
+            }
+
+            // Tooltip for hovered emote
+            if (hovered >= 0) {
+                String tip = "/me " + ACTIONS[hovered] + ".";
+                int tw = fontRendererObj.getStringWidth(tip);
+                int tx = cx - tw / 2;
+                int ty = cy + (int) OUTER + 18;
+                drawRect(tx - 6, ty - 3, tx + tw + 6, ty + 12, 0xE0181C28);
+                fontRendererObj.drawString(tip, tx, ty, 0xFFDCE4EF, false);
+            }
+
+            super.drawScreen(mx, my, partial);
+        }
+
+        private int angleToIndex(int mx, int my, int cx, int cy) {
+            double dx = mx - cx;
+            double dy = my - cy;
+            double dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < INNER || dist > OUTER + 20) return -1;
+            double ang = Math.atan2(dy, dx); // -PI .. PI, 0 = east
+            // Rotate so 0 is top (north), then map to 0..COUNT
+            ang = ang + Math.PI / 2.0;
+            if (ang < 0) ang += Math.PI * 2.0;
+            int idx = (int) (ang / (Math.PI * 2.0 / COUNT));
+            if (idx < 0) idx = 0;
+            if (idx >= COUNT) idx = COUNT - 1;
+            return idx;
+        }
+
+        private void drawSector(int cx, int cy, float inner, float outer, float a0, float a1, int argb) {
+            float a = ((argb >> 24) & 255) / 255F;
+            float r = ((argb >> 16) & 255) / 255F;
+            float g = ((argb >> 8) & 255) / 255F;
+            float b = (argb & 255) / 255F;
+            GlStateManager.enableBlend();
+            GlStateManager.disableTexture2D();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GL11.glColor4f(r, g, b, a);
+            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+            int steps = 16;
+            for (int i = 0; i <= steps; i++) {
+                float t = a0 + (a1 - a0) * i / steps;
+                float cos = (float) Math.cos(t);
+                float sin = (float) Math.sin(t);
+                GL11.glVertex2f(cx + cos * outer, cy + sin * outer);
+                GL11.glVertex2f(cx + cos * inner, cy + sin * inner);
+            }
+            GL11.glEnd();
+            GlStateManager.enableTexture2D();
+            GlStateManager.disableBlend();
+            GL11.glColor4f(1F, 1F, 1F, 1F);
+        }
+
+        private void drawRing(int cx, int cy, float inner, float outer, int argb) {
+            drawSector(cx, cy, inner, outer, 0F, (float) (Math.PI * 2.0), argb);
+        }
+
+        private void drawFilledCircle(int cx, int cy, float radius, int argb) {
+            float a = ((argb >> 24) & 255) / 255F;
+            float r = ((argb >> 16) & 255) / 255F;
+            float g = ((argb >> 8) & 255) / 255F;
+            float b = (argb & 255) / 255F;
+            GlStateManager.enableBlend();
+            GlStateManager.disableTexture2D();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GL11.glColor4f(r, g, b, a);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            GL11.glVertex2f(cx, cy);
+            int steps = 32;
+            for (int i = 0; i <= steps; i++) {
+                float t = (float) (Math.PI * 2.0 * i / steps);
+                GL11.glVertex2f(cx + (float) Math.cos(t) * radius, cy + (float) Math.sin(t) * radius);
+            }
+            GL11.glEnd();
+            GlStateManager.enableTexture2D();
+            GlStateManager.disableBlend();
+            GL11.glColor4f(1F, 1F, 1F, 1F);
+        }
+
+        private void drawLine(float x1, float y1, float x2, float y2, int argb) {
+            float a = ((argb >> 24) & 255) / 255F;
+            float r = ((argb >> 16) & 255) / 255F;
+            float g = ((argb >> 8) & 255) / 255F;
+            float b = (argb & 255) / 255F;
+            GlStateManager.enableBlend();
+            GlStateManager.disableTexture2D();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GL11.glColor4f(r, g, b, a);
+            GL11.glLineWidth(1.5F);
+            GL11.glBegin(GL11.GL_LINES);
+            GL11.glVertex2f(x1, y1);
+            GL11.glVertex2f(x2, y2);
+            GL11.glEnd();
+            GL11.glLineWidth(1F);
+            GlStateManager.enableTexture2D();
+            GlStateManager.disableBlend();
+            GL11.glColor4f(1F, 1F, 1F, 1F);
+        }
+
+        @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
+            if (button == 0 && hovered >= 0) {
+                if (MC.thePlayer != null) {
+                    MC.thePlayer.sendChatMessage("/me " + ACTIONS[hovered] + ".");
+                }
+                MC.displayGuiScreen(null);
+                return;
+            }
+            if (button == 1) {
+                MC.displayGuiScreen(null);
+                return;
+            }
+            super.mouseClicked(mx, my, button);
+        }
+
+        @Override protected void keyTyped(char typedChar, int keyCode) throws IOException {
+            if (keyCode == Keyboard.KEY_ESCAPE || keyCode == Keyboard.KEY_B) {
+                MC.displayGuiScreen(null);
+                return;
+            }
+            super.keyTyped(typedChar, keyCode);
+        }
+
         @Override public boolean doesGuiPauseGame() { return false; }
     }
 

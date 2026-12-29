@@ -41,3 +41,12 @@ Recent additions / notes:
 - OptiFine is a separate third-party mod and is not bundled or reimplemented by Aveor. Aveor can be installed alongside a compatible OptiFine setup, subject to Forge/version compatibility.
 - Mouse input latency depends on Minecraft/LWJGL, operating system, drivers, and hardware. No universal client-side mouse-delay fix is claimed here.
 - Full legacy/Old Animations parity requires renderer-level patches and is not included in this update; a cosmetic toggle alone would not implement it.
+
+EMOTE WHEEL (B key)
+- Press B in-game to open a radial emote wheel.
+- Move mouse to highlight a sector, left-click to send the /me action and close.
+- Escape or right-click cancels. The Emotes tab in the main menu still works.
+
+CAPE VISUALS
+- Flame Cape: charcoal body, multi-layer animated flames, central blaze face icon.
+- Star Cape: night-sky gradient, crescent moon, twinkling stars.
