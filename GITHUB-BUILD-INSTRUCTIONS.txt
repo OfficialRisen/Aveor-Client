@@ -1,0 +1,15 @@
+AVEOR CLIENT - GITHUB BUILD
+
+1. Extract this ZIP.
+2. Upload the CONTENTS of the extracted folder to the ROOT of a new GitHub repository
+   (the .github folder, gradlew, build.gradle.kts, src folder, etc. must be at repo root).
+3. Commit/push to GitHub. The included GitHub Actions workflow runs automatically.
+4. Open the repository's Actions tab, open the latest "Build Aveor Client" run,
+   and download the "Aveor-Client-Forge-1.8.9" artifact.
+5. Extract that downloaded artifact ZIP. The Forge mod .jar will be inside.
+
+This is a source project ZIP with an automated GitHub Actions build workflow;
+it is not itself a compiled Minecraft mod JAR. GitHub Actions must complete
+successfully before a JAR artifact is available.
+
+Target: Minecraft Forge 1.8.9. The project uses the Gradle wrapper.

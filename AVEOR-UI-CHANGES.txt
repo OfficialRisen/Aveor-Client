@@ -1,0 +1,8 @@
+Aveor Client UI changes
+- Removed the obsolete root-level client.lite Java implementation.
+- Reworked the active com.aveor Right Shift menu into a dark panel with purple active states.
+- Replaced the three-dot settings affordance with a gear glyph on each mod tile.
+- Preserved per-mod options screens and existing mod toggles.
+- Added a Move HUD entry point to the existing HUD editor.
+
+Note: HUD editor placement capabilities are whatever the active com.aveor HUD editor currently implements. The supplied repository did not include a separate draggable widget editor in its active source tree.

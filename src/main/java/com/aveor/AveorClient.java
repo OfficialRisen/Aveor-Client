@@ -292,54 +292,87 @@ public class AveorClient {
 
     static class Menu extends GuiScreen {
         private final boolean cosmetics;
-
+        private static final int PURPLE = 0xFF9B5CF6, PANEL = 0xE9161420, CARD = 0xFF242131;
+        private static final int TILE_W = 178, TILE_H = 34, GAP = 7;
+        private int scroll;
         Menu() { this(false); }
-
         Menu(boolean cosmetics) { this.cosmetics = cosmetics; }
 
-        @Override
-        public void initGui() {
-            buttonList.clear();
-            int first = cosmetics ? CHEST : 0, end = cosmetics ? NAMES.length : CHEST;
-            for (int i = first; i < end; i++) {
-                int n = i - first;
-                int x = cosmetics ? width / 2 - 190 : width / 2 - 158 + n % 2 * 160;
-                int y = 28 + (cosmetics ? n : n / 2) * 22;
-                buttonList.add(new GuiButton(i, x, y, 132, 20, label(i)));
-                buttonList.add(new GuiButton(100 + i, x + 134, y, 22, 20, "..."));
-            }
-            buttonList.add(new GuiButton(200, width / 2 - 75, height - 26, 150, 20, cosmetics ? "Back to mods" : "Cosmetics"));
-        }
+        @Override public void initGui() { buttonList.clear(); scroll = Math.max(0, scroll); }
+        private int first() { return cosmetics ? CHEST : 0; }
+        private int end() { return cosmetics ? NAMES.length : CHEST; }
+        private int columns() { return Math.max(1, Math.min(3, (width - 48) / (TILE_W + GAP))); }
+        private int left() { return (width - columns() * (TILE_W + GAP) + GAP) / 2; }
+        private int top() { return 48; }
+        private int tileX(int n) { return left() + n % columns() * (TILE_W + GAP); }
+        private int tileY(int n) { return top() + (n / columns() - scroll) * (TILE_H + GAP); }
 
-        private String label(int i) { return NAMES[i] + (on[i] ? "  \u00a7aON" : "  \u00a7cOFF"); }
-
-        @Override
-        protected void actionPerformed(GuiButton b) {
-            if (b.id == 200) mc.displayGuiScreen(new Menu(!cosmetics));
-            else if (b.id >= 100) mc.displayGuiScreen(new Options(b.id - 100, cosmetics));
-            else {
-                on[b.id] = !on[b.id];
-                if (on[b.id] && b.id == CAPE1) on[CAPE2] = false;
-                if (on[b.id] && b.id == CAPE2) on[CAPE1] = false;
-                initGui();
-            }
-        }
-
-        @Override
-        public void drawScreen(int x, int y, float t) {
+        @Override public void drawScreen(int mx, int my, float partial) {
             drawDefaultBackground();
-            drawCenteredString(fontRendererObj, cosmetics ? "Cosmetics (only you see them, press F5)" : "Aveor Client",
-                width / 2, 12, 0xFFFFFF);
-            super.drawScreen(x, y, t);
-            if (cosmetics)
-                GuiInventory.drawEntityOnScreen(width / 2 + 90, height / 2 + 60, 60, width / 2 + 90 - x, height / 2 - 40 - y, mc.thePlayer);
+            drawRect(0, 0, width, height, 0x99080610);
+            int l = Math.max(12, left() - 12), r = Math.min(width - 12, left() + columns() * (TILE_W + GAP) - GAP + 12);
+            drawRect(l, 8, r, height - 8, PANEL);
+            drawCenteredString(fontRendererObj, cosmetics ? "AVEOR  /  COSMETICS" : "AVEOR CLIENT", width / 2, 17, 0xFFFFFFFF);
+            drawCenteredString(fontRendererObj, "RIGHT SHIFT  •  MOD CONFIGURATION", width / 2, 31, 0xFFAAA3B8);
+            int count = end() - first();
+            for (int n = 0; n < count; n++) {
+                int id = first() + n, x = tileX(n), y = tileY(n);
+                if (y < top() || y + TILE_H > height - 32) continue;
+                boolean hover = mx >= x && mx < x + TILE_W && my >= y && my < y + TILE_H;
+                drawRect(x, y, x + TILE_W, y + TILE_H, hover ? 0xFF39334C : CARD);
+                drawRect(x, y, x + 3, y + TILE_H, on[id] ? PURPLE : 0xFF55515F);
+                fontRendererObj.drawString(NAMES[id], x + 11, y + 7, 0xFFF1EEF8);
+                // Clickable purple/neutral state pill; gear affordance is always present.
+                int sx = x + TILE_W - 66;
+                drawRect(sx, y + 7, sx + 42, y + 27, on[id] ? PURPLE : 0xFF45414D);
+                drawCenteredString(fontRendererObj, on[id] ? "ON" : "OFF", sx + 21, y + 13, 0xFFFFFFFF);
+                drawRect(x + TILE_W - 20, y + 7, x + TILE_W - 5, y + 27, 0xFF373143);
+                drawCenteredString(fontRendererObj, "⚙", x + TILE_W - 12, y + 13, 0xFFD9C5FF);
+            }
+            drawCenteredString(fontRendererObj, "[ ]  Move HUD     " + (cosmetics ? "Back to Mods" : "Cosmetics"), width / 2, height - 22, 0xFFD9C5FF);
+            super.drawScreen(mx, my, partial);
         }
 
-        @Override
-        public void onGuiClosed() { save(); }
+        @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
+            if (button == 0 && my >= height - 34) {
+                if (cosmetics) mc.displayGuiScreen(new Menu(false));
+                else mc.displayGuiScreen(new HudEditor());
+                return;
+            }
+            if (button == 0) {
+                int count = end() - first();
+                for (int n = 0; n < count; n++) {
+                    int id = first() + n, x = tileX(n), y = tileY(n);
+                    if (y < top() || y + TILE_H > height - 32 || mx < x || mx >= x + TILE_W || my < y || my >= y + TILE_H) continue;
+                    if (mx >= x + TILE_W - 25) mc.displayGuiScreen(new Options(id, cosmetics));
+                    else {
+                        on[id] = !on[id];
+                        if (on[id] && id == CAPE1) on[CAPE2] = false;
+                        if (on[id] && id == CAPE2) on[CAPE1] = false;
+                        save();
+                    }
+                    return;
+                }
+            }
+            super.mouseClicked(mx, my, button);
+        }
+        @Override public void handleMouseInput() throws IOException {
+            super.handleMouseInput(); int wheel = org.lwjgl.input.Mouse.getEventDWheel();
+            if (wheel != 0) scroll = Math.max(0, Math.min((end() - first() + columns() - 1) / columns(), scroll + (wheel < 0 ? 1 : -1)));
+        }
+        @Override public void onGuiClosed() { save(); }
+        @Override public boolean doesGuiPauseGame() { return false; }
+    }
 
-        @Override
-        public boolean doesGuiPauseGame() { return false; }
+    static class HudEditor extends GuiScreen {
+        @Override public void drawScreen(int mx, int my, float partial) {
+            drawDefaultBackground();
+            drawCenteredString(fontRendererObj, "HUD EDITOR", width / 2, height / 2 - 18, 0xFF9B5CF6);
+            drawCenteredString(fontRendererObj, "HUD placement editing is not yet implemented in this source version.", width / 2, height / 2, 0xFFFFFFFF);
+            drawCenteredString(fontRendererObj, "Press ESC to return", width / 2, height / 2 + 16, 0xFFAAA3B8);
+            super.drawScreen(mx, my, partial);
+        }
+        @Override public boolean doesGuiPauseGame() { return false; }
     }
 
     static class Options extends GuiScreen {
