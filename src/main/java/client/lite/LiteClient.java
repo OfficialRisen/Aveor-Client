@@ -3,6 +3,11 @@ package client.lite;
 import java.io.File;
 import java.util.ArrayDeque;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.Render;
+import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraftforge.fml.client.registry.IRenderFactory;
+import net.minecraftforge.fml.client.registry.RenderingRegistry;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -16,16 +21,16 @@ import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.input.Keyboard;
 
-@Mod(modid = "liteclient", name = "Lite Client", version = "0.1", clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
+@Mod(modid = "liteclient", name = "Aveor Client", version = "0.1", clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
 public class LiteClient {
     static final Minecraft mc = Minecraft.getMinecraft();
     static Configuration cfg;
     static boolean sprint, fullbright;
     static final ArrayDeque<Long> left = new ArrayDeque<Long>(), right = new ArrayDeque<Long>();
 
-    private final KeyBinding menuKey = new KeyBinding("HUD editor", Keyboard.KEY_RSHIFT, "Lite Client");
-    private final KeyBinding zoomKey = new KeyBinding("Zoom", Keyboard.KEY_C, "Lite Client");
-    private final KeyBinding sprintKey = new KeyBinding("Toggle sprint", Keyboard.KEY_G, "Lite Client");
+    private final KeyBinding menuKey = new KeyBinding("HUD editor", Keyboard.KEY_RSHIFT, "Aveor Client");
+    private final KeyBinding zoomKey = new KeyBinding("Zoom", Keyboard.KEY_C, "Aveor Client");
+    private final KeyBinding sprintKey = new KeyBinding("Toggle sprint", Keyboard.KEY_G, "Aveor Client");
     private final KeyBinding[] macroKeys = new KeyBinding[3];
     private final String[] macros = new String[3];
     private boolean zooming, oldSmooth;
@@ -43,13 +48,21 @@ public class LiteClient {
         ClientRegistry.registerKeyBinding(sprintKey);
         Extras.load();
         for (int i = 0; i < 3; i++) {
-            macroKeys[i] = new KeyBinding("Macro " + (i + 1), Keyboard.KEY_NONE, "Lite Client");
+            macroKeys[i] = new KeyBinding("Macro " + (i + 1), Keyboard.KEY_NONE, "Aveor Client");
             ClientRegistry.registerKeyBinding(macroKeys[i]);
             macros[i] = cfg.get("macros", "macro" + (i + 1), "").getString();
         }
         cfg.save();
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new Extras());
+        MinecraftForge.EVENT_BUS.register(new Tweaks());
+        ClientRegistry.registerKeyBinding(Tweaks.freelookKey);
+        RenderingRegistry.registerEntityRenderingHandler(EntityItem.class, new IRenderFactory<EntityItem>() {
+            @Override
+            public Render<? super EntityItem> createRenderFor(RenderManager manager) {
+                return new FlatItems(manager);
+            }
+        });
     }
 
     static void save(String key, boolean value) {
@@ -80,7 +93,7 @@ public class LiteClient {
 
     @SubscribeEvent
     public void onKey(InputEvent.KeyInputEvent e) {
-        if (menuKey.isPressed()) mc.displayGuiScreen(new HudEditor());
+        if (menuKey.isPressed()) mc.displayGuiScreen(new ModMenu());
         if (sprintKey.isPressed()) setSprint(!sprint);
         for (int i = 0; i < 3; i++)
             if (macroKeys[i].isPressed() && !macros[i].isEmpty()) mc.thePlayer.sendChatMessage(macros[i]);
@@ -110,7 +123,7 @@ public class LiteClient {
             oldSmooth = mc.gameSettings.smoothCamera;
             zoomFov = 25F;
             mc.gameSettings.fovSetting = zoomFov;
-            mc.gameSettings.smoothCamera = true;
+            mc.gameSettings.smoothCamera = Extras.Toggle.CINEMATIC.on;
         } else if (!want && zooming) {
             mc.gameSettings.fovSetting = oldFov;
             mc.gameSettings.smoothCamera = oldSmooth;
@@ -120,6 +133,6 @@ public class LiteClient {
 
     @SubscribeEvent
     public void onOverlay(RenderGameOverlayEvent.Text e) {
-        if (!mc.gameSettings.showDebugInfo && !(mc.currentScreen instanceof HudEditor)) Hud.draw(false);
+        if (!mc.gameSettings.showDebugInfo && !(mc.currentScreen instanceof HudEditor) && !(mc.currentScreen instanceof ModMenu)) Hud.draw(false);
     }
 }

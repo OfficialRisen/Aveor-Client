@@ -31,7 +31,9 @@ public class Extras {
         CROSSHAIR("Custom crosshair"), OUTLINE("Block overlay"), LOW_HEALTH("Low health warning"),
         CHAT("Chat timestamps + anti-spam"), TNT("TNT timer"), HITMARKER("Hit marker"),
         SNEAK("Toggle sneak", false), DAY("Always day", false), WEATHER("Clear weather", false),
-        FOG("No fog", false), HITBOX("Hitboxes", false);
+        FOG("No fog", false), HITBOX("Hitboxes", false),
+        NOHURT("No hurt cam"), LOWFIRE("Low fire"), PHYSICS("Item physics"), FREELOOK("Freelook (hold V)"),
+        CINEMATIC("Cinematic zoom"), SB_NUMBERS("Hide red numbers"), SB_BG("Scoreboard background");
 
         final String title;
         final boolean initial;
@@ -68,6 +70,7 @@ public class Extras {
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.START || LiteClient.mc.thePlayer == null) return;
+        if (LiteClient.mc.thePlayer.hurtTime > 0 || System.currentTimeMillis() - lastHit > 3000) combo = 0;
         if (Toggle.SNEAK.on && LiteClient.mc.currentScreen == null)
             KeyBinding.setKeyBindState(LiteClient.mc.gameSettings.keyBindSneak.getKeyCode(), true);
         if (Toggle.HITBOX.on) LiteClient.mc.getRenderManager().setDebugBoundingBox(true);
@@ -107,7 +110,6 @@ public class Extras {
     public void onCrosshair(RenderGameOverlayEvent.Pre e) {
         if (e.type != RenderGameOverlayEvent.ElementType.CROSSHAIRS) return;
         EntityPlayerSP p = LiteClient.mc.thePlayer;
-        if (p.hurtTime > 0 || System.currentTimeMillis() - lastHit > 3000) combo = 0;
         int w = e.resolution.getScaledWidth(), h = e.resolution.getScaledHeight();
         int x = w / 2, y = h / 2;
 

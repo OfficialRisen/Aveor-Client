@@ -1,7 +1,6 @@
 package client.lite;
 
 import java.io.IOException;
-import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -9,28 +8,6 @@ import org.lwjgl.input.Mouse;
 public class HudEditor extends GuiScreen {
     private Hud.Widget dragging;
     private int offsetX, offsetY;
-
-    @Override
-    public void initGui() {
-        buttonList.clear();
-        buttonList.add(new GuiButton(1, width / 2 - 152, height / 2 - 40, 150, 20, label("Fullbright", LiteClient.fullbright)));
-        buttonList.add(new GuiButton(2, width / 2 + 2, height / 2 - 40, 150, 20, label("Toggle sprint", LiteClient.sprint)));
-        for (Extras.Toggle t : Extras.Toggle.values())
-            buttonList.add(new GuiButton(10 + t.ordinal(), width / 2 - 152 + t.ordinal() % 2 * 154,
-                    height / 2 - 18 + t.ordinal() / 2 * 22, 150, 20, label(t.title, t.on)));
-    }
-
-    private static String label(String name, boolean on) {
-        return name + ": " + (on ? "ON" : "OFF");
-    }
-
-    @Override
-    protected void actionPerformed(GuiButton b) {
-        if (b.id == 1) LiteClient.setFullbright(!LiteClient.fullbright);
-        if (b.id == 2) LiteClient.setSprint(!LiteClient.sprint);
-        if (b.id >= 10) Extras.Toggle.values()[b.id - 10].flip();
-        initGui();
-    }
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partial) {

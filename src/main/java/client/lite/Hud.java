@@ -1,6 +1,12 @@
 package client.lite;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.scoreboard.Score;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.Scoreboard;
 import java.util.Date;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.network.NetworkPlayerInfo;
@@ -23,7 +29,7 @@ final class Hud {
         CLOCK(4, 76), MEMORY(4, 88), KEYSTROKES(4, 104), ARMOR(4, 172), POTIONS(90, 4),
         DATE(160, 4), PLAYTIME(160, 16), SERVER(160, 28), PLAYERS(160, 40), SPEED(160, 52), HELD(160, 64),
         ARROWS(160, 76), TIME(160, 88), MOON(160, 100), LIGHT(160, 112), LOOKING(160, 124), HEALTH(160, 136),
-        REACH(160, 148), COMBO(160, 160), SPRINT(160, 172);
+        REACH(160, 148), COMBO(160, 160), SPRINT(160, 172), SCOREBOARD(-1, 60);
 
         int x, y, width = 40, height = 10;
         boolean on = true, background, shadow = true, brackets;
@@ -63,6 +69,8 @@ final class Hud {
         for (Widget w : Widget.values()) {
             if (!w.on && !editing) continue;
             GlStateManager.color(1F, 1F, 1F, 1F);
+            if (w == Widget.SCOREBOARD && w.x < 0)
+                w.x = new net.minecraft.client.gui.ScaledResolution(LiteClient.mc).getScaledWidth() - 110;
             GlStateManager.pushMatrix();
             GlStateManager.translate(w.x, w.y, 0);
             GlStateManager.scale(w.scale, w.scale, 1F);
@@ -72,6 +80,7 @@ final class Hud {
             if (w == Widget.KEYSTROKES) keys(w);
             else if (w == Widget.ARMOR) armor(w);
             else if (w == Widget.POTIONS) potions(w, editing);
+            else if (w == Widget.SCOREBOARD) scoreboard(w, editing);
             else text(w, value(w));
             if (editing) Gui.drawRect(w.x - 2, w.y - 2, w.x + w.width + 2, w.y + w.height,
                     w.on ? 0x4000FF00 : 0x60FF0000);
@@ -189,6 +198,46 @@ final class Hud {
             RenderHelper.disableStandardItemLighting();
             if (stack.isItemStackDamageable())
                 string(w, String.valueOf(stack.getMaxDamage() - stack.getItemDamage()), w.x + 20, y + 4);
+        }
+    }
+
+    private static void scoreboard(Widget w, boolean editing) {
+        ScoreObjective objective = Tweaks.hidden != null ? Tweaks.hidden : Tweaks.sidebar();
+        if (objective == null) {
+            w.width = 80;
+            w.height = 10;
+            if (editing) string(w, "Scoreboard", w.x, w.y);
+            return;
+        }
+        Scoreboard board = objective.getScoreboard();
+        List<Score> scores = new ArrayList<Score>();
+        for (Score s : board.getSortedScores(objective))
+            if (s.getPlayerName() != null && !s.getPlayerName().startsWith("#")) scores.add(s);
+        if (scores.size() > 15) scores = scores.subList(scores.size() - 15, scores.size());
+
+        boolean numbers = !Extras.Toggle.SB_NUMBERS.on;
+        List<String> names = new ArrayList<String>();
+        int width = LiteClient.mc.fontRendererObj.getStringWidth(objective.getDisplayName());
+        for (Score s : scores) {
+            String name = ScorePlayerTeam.formatPlayerName(board.getPlayersTeam(s.getPlayerName()), s.getPlayerName());
+            names.add(name);
+            int extra = numbers ? LiteClient.mc.fontRendererObj.getStringWidth(": " + s.getScorePoints()) : 0;
+            width = Math.max(width, LiteClient.mc.fontRendererObj.getStringWidth(name) + extra);
+        }
+        w.width = width + 4;
+        w.height = (scores.size() + 1) * 9 + 1;
+        if (Extras.Toggle.SB_BG.on) Gui.drawRect(w.x, w.y, w.x + w.width, w.y + w.height, 0x60000000);
+        LiteClient.mc.fontRendererObj.drawString(objective.getDisplayName(),
+                w.x + (w.width - LiteClient.mc.fontRendererObj.getStringWidth(objective.getDisplayName())) / 2,
+                w.y + 1, 0xFFFFFF);
+        for (int i = 0; i < scores.size(); i++) {
+            int y = w.y + (scores.size() - i) * 9 + 1;
+            LiteClient.mc.fontRendererObj.drawString(names.get(i), w.x + 2, y, 0xFFFFFF);
+            if (numbers) {
+                String points = String.valueOf(scores.get(i).getScorePoints());
+                LiteClient.mc.fontRendererObj.drawString(points,
+                        w.x + w.width - 2 - LiteClient.mc.fontRendererObj.getStringWidth(points), y, 0xFF5555);
+            }
         }
     }
 
