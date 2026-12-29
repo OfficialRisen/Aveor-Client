@@ -17,7 +17,7 @@ public class HudEditor extends GuiScreen {
             dragging.y = Math.max(0, Math.min(height - dragging.height, mouseY - offsetY));
         }
         Hud.draw(true);
-        drawCenteredString(fontRendererObj, "Drag: move. Right-click: hide. Scroll: size. Middle-click: color.", width / 2, height / 2 - 66, 0xFFFFFF);
+        drawCenteredString(fontRendererObj, "Drag: move. Right-click: turn off. Scroll: size. Middle-click: color.", width / 2, height / 2 - 66, 0xFFFFFF);
         drawCenteredString(fontRendererObj, "Hover + B: background, S: shadow, K: brackets, A: copy style to all", width / 2, height / 2 - 54, 0xFFFFFF);
         super.drawScreen(mouseX, mouseY, partial);
     }
@@ -26,7 +26,7 @@ public class HudEditor extends GuiScreen {
     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
         super.mouseClicked(mouseX, mouseY, button);
         for (Hud.Widget w : Hud.Widget.values()) {
-            if (!over(w, mouseX, mouseY)) continue;
+            if (!w.on || !over(w, mouseX, mouseY)) continue;
             if (button == 1) {
                 w.on = !w.on;
                 w.save();
@@ -56,7 +56,7 @@ public class HudEditor extends GuiScreen {
     private Hud.Widget hovered() {
         int x = Mouse.getX() * width / mc.displayWidth;
         int y = height - Mouse.getY() * height / mc.displayHeight - 1;
-        for (Hud.Widget w : Hud.Widget.values()) if (over(w, x, y)) return w;
+        for (Hud.Widget w : Hud.Widget.values()) if (w.on && over(w, x, y)) return w;
         return null;
     }
 

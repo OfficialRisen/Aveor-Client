@@ -33,7 +33,8 @@ public class Extras {
         SNEAK("Toggle sneak", false), DAY("Always day", false), WEATHER("Clear weather", false),
         FOG("No fog", false), HITBOX("Hitboxes", false),
         NOHURT("No hurt cam"), LOWFIRE("Low fire"), PHYSICS("Item physics"), FREELOOK("Freelook (hold V)"),
-        CINEMATIC("Cinematic zoom"), SB_NUMBERS("Hide red numbers"), SB_BG("Scoreboard background");
+        CINEMATIC("Cinematic zoom"), HITCOLOR("Hit color"), BLUR("Motion blur", false),
+        SMART_DC("Smart disconnect"), HAT("China hat", false), HALO("Halo", false), SB_NUMBERS("Hide red numbers"), SB_BG("Scoreboard background");
 
         final String title;
         final boolean initial;
@@ -122,10 +123,7 @@ public class Extras {
         }
         if (Toggle.CROSSHAIR.on) {
             e.setCanceled(true);
-            Gui.drawRect(x - 5, y, x - 1, y + 1, 0xFF00FF00);
-            Gui.drawRect(x + 2, y, x + 6, y + 1, 0xFF00FF00);
-            Gui.drawRect(x, y - 5, x + 1, y - 1, 0xFF00FF00);
-            Gui.drawRect(x, y + 2, x + 1, y + 6, 0xFF00FF00);
+            crosshair(x, y);
         }
         if (Toggle.HITMARKER.on && System.currentTimeMillis() - lastHit < 250) {
             for (int i = 3; i < 7; i++) {
@@ -138,6 +136,35 @@ public class Extras {
         }
         GlStateManager.color(1F, 1F, 1F, 1F);
         LiteClient.mc.getTextureManager().bindTexture(Gui.icons);
+    }
+
+    private static void crosshair(int x, int y) {
+        int color = 0xFF000000 | Setting.COLORS[Setting.CROSS_COLOR.get()];
+        int size = new int[] {2, 4, 6, 8, 10}[Setting.SIZE.get()];
+        int gap = new int[] {0, 1, 2, 3, 5}[Setting.GAP.get()];
+        int t = Setting.THICK.get() + 1;
+        int o = t / 2;
+        int shape = Setting.SHAPE.get();
+        if (shape == 1) {
+            Gui.drawRect(x - t, y - t, x + t, y + t, color);
+        } else if (shape == 2) {
+            for (int a = 0; a < 360; a += 6) {
+                int px = x + (int) Math.round(Math.cos(Math.toRadians(a)) * (size + gap));
+                int py = y + (int) Math.round(Math.sin(Math.toRadians(a)) * (size + gap));
+                Gui.drawRect(px, py, px + t, py + t, color);
+            }
+        } else if (shape == 4) {
+            int r = size / 2 + gap + 1;
+            Gui.drawRect(x - r, y - r, x + r, y - r + t, color);
+            Gui.drawRect(x - r, y + r - t, x + r, y + r, color);
+            Gui.drawRect(x - r, y - r + t, x - r + t, y + r - t, color);
+            Gui.drawRect(x + r - t, y - r + t, x + r, y + r - t, color);
+        } else {
+            Gui.drawRect(x - gap - size, y - o, x - gap, y - o + t, color);
+            Gui.drawRect(x + gap + 1, y - o, x + gap + 1 + size, y - o + t, color);
+            Gui.drawRect(x - o, y + gap + 1, x - o + t, y + gap + 1 + size, color);
+            if (shape == 0) Gui.drawRect(x - o, y - gap - size, x - o + t, y - gap, color);
+        }
     }
 
     @SubscribeEvent

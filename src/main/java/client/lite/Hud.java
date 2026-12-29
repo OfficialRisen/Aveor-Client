@@ -67,7 +67,7 @@ final class Hud {
     static void draw(boolean editing) {
         if (LiteClient.mc.thePlayer == null) return;
         for (Widget w : Widget.values()) {
-            if (!w.on && !editing) continue;
+            if (!w.on) continue;
             GlStateManager.color(1F, 1F, 1F, 1F);
             if (w == Widget.SCOREBOARD && w.x < 0)
                 w.x = new net.minecraft.client.gui.ScaledResolution(LiteClient.mc).getScaledWidth() - 110;
@@ -83,7 +83,7 @@ final class Hud {
             else if (w == Widget.SCOREBOARD) scoreboard(w, editing);
             else text(w, value(w));
             if (editing) Gui.drawRect(w.x - 2, w.y - 2, w.x + w.width + 2, w.y + w.height,
-                    w.on ? 0x4000FF00 : 0x60FF0000);
+                    0x30FFFFFF);
             GlStateManager.popMatrix();
         }
     }

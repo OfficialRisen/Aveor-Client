@@ -56,6 +56,7 @@ public class LiteClient {
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new Extras());
         MinecraftForge.EVENT_BUS.register(new Tweaks());
+        MinecraftForge.EVENT_BUS.register(new Effects());
         ClientRegistry.registerKeyBinding(Tweaks.freelookKey);
         RenderingRegistry.registerEntityRenderingHandler(EntityItem.class, new IRenderFactory<EntityItem>() {
             @Override
@@ -121,7 +122,7 @@ public class LiteClient {
         if (want && !zooming) {
             oldFov = mc.gameSettings.fovSetting;
             oldSmooth = mc.gameSettings.smoothCamera;
-            zoomFov = 25F;
+            zoomFov = new float[] {45F, 30F, 22F, 15F}[Setting.ZOOM.get()];
             mc.gameSettings.fovSetting = zoomFov;
             mc.gameSettings.smoothCamera = Extras.Toggle.CINEMATIC.on;
         } else if (!want && zooming) {
