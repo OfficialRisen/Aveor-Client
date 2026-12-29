@@ -1,0 +1,18 @@
+[
+  {
+    "modid": "${modid}",
+    "name": "Aveor Client",
+    "description": "HUD and PvP mod menu.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "",
+    "updateUrl": "",
+    "authorList": [
+      "You"
+    ],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
