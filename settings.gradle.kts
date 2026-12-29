@@ -23,4 +23,4 @@ plugins {
 }
 
 
-rootProject.name = "Aveor-Client"
+rootProject.name = "aveorclient"
