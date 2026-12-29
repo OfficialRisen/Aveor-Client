@@ -73,6 +73,45 @@ public class Extras {
                 }
                 GlStateManager.popMatrix();
             }
+            // Additional wearable cosmetics: simple geometry rendered as a client-side player layer.
+            if (on[CHINA]) {
+                GlStateManager.pushMatrix(); GlStateManager.translate(0F, 1.42F, 0F);
+                quad(rgb(CHINA), 1F, -.34,.02,-.34, .34,.02,-.34, .34,.02,.34, -.34,.02,.34);
+                GL11.glBegin(GL11.GL_TRIANGLES);
+                tint(rgb(CHINA), 1F);
+                GL11.glVertex3d(0,.48,0); GL11.glVertex3d(-.31,.03,-.31); GL11.glVertex3d(.31,.03,-.31);
+                GL11.glVertex3d(0,.48,0); GL11.glVertex3d(.31,.03,-.31); GL11.glVertex3d(.31,.03,.31);
+                GL11.glVertex3d(0,.48,0); GL11.glVertex3d(.31,.03,.31); GL11.glVertex3d(-.31,.03,.31);
+                GL11.glVertex3d(0,.48,0); GL11.glVertex3d(-.31,.03,.31); GL11.glVertex3d(-.31,.03,-.31);
+                GL11.glEnd(); GlStateManager.popMatrix();
+            }
+            if (on[HALO]) {
+                GlStateManager.pushMatrix(); GlStateManager.translate(0F,1.68F,0F); GL11.glLineWidth(3F);
+                tint(rgb(HALO),1F); GL11.glBegin(GL11.GL_LINE_LOOP);
+                for (int i=0;i<40;i++) { double a=i*Math.PI*2/40; GL11.glVertex3d(Math.cos(a)*.27, .04, Math.sin(a)*.27); }
+                GL11.glEnd(); GL11.glLineWidth(1F); GlStateManager.popMatrix();
+            }
+            if (on[CROWN]) {
+                GlStateManager.pushMatrix(); GlStateManager.translate(0F,1.38F,0F);
+                box(rgb(CROWN),-.28,0,-.25,.28,.08,.25);
+                for(int i=-1;i<=1;i++) { GL11.glBegin(GL11.GL_TRIANGLES); tint(rgb(CROWN),1F); GL11.glVertex3d(i*.18,.08,-.2); GL11.glVertex3d(i*.18-.09,.08,-.2); GL11.glVertex3d(i*.18,.28,-.2); GL11.glEnd(); }
+                GlStateManager.popMatrix();
+            }
+            if (on[HORNS]) {
+                for(int side=-1;side<=1;side+=2) { GlStateManager.pushMatrix(); GlStateManager.translate(side*.19F,1.38F,-.02F); GL11.glBegin(GL11.GL_TRIANGLES); tint(rgb(HORNS),1F); GL11.glVertex3d(0,0,0); GL11.glVertex3d(side*.12,.02,0); GL11.glVertex3d(side*.08,.28,0); GL11.glEnd(); GlStateManager.popMatrix(); }
+            }
+            if (on[BUNNY]) {
+                for(int side=-1;side<=1;side+=2) { GlStateManager.pushMatrix(); GlStateManager.translate(side*.13F,1.40F,0F); box(rgb(BUNNY),-.055,0,-.06,.055,.42,.06); GlStateManager.popMatrix(); }
+            }
+            if (on[PURPLE_CAPE]) {
+                GlStateManager.pushMatrix(); GlStateManager.translate(0F,0F,.19F); GlStateManager.rotate(9F + Math.min(amount,1F)*55F,1F,0F,0F); box(rgb(PURPLE_CAPE),-.31,0,0,.31,1.02,.035); GlStateManager.popMatrix();
+            }
+            if (on[STARS]) {
+                GlStateManager.pushMatrix(); GlStateManager.translate(0F,.2F,.34F); tint(rgb(STARS),1F); GL11.glPointSize(5F); GL11.glBegin(GL11.GL_POINTS);
+                for(int i=0;i<8;i++) { double a=age*.04+i*Math.PI/4; GL11.glVertex3d(Math.cos(a)*.48,Math.sin(a*2)*.35,0); }
+                GL11.glEnd(); GL11.glPointSize(1F); GlStateManager.popMatrix();
+            }
+
             if (on[WINGS]) {
                 float s = SIZES[size[WINGS]];
                 for (int side = -1; side <= 1; side += 2) {

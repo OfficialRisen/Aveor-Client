@@ -6,3 +6,11 @@ Aveor Client UI changes
 - Added a Move HUD entry point to the existing HUD editor.
 
 Note: HUD editor placement capabilities are whatever the active com.aveor HUD editor currently implements. The supplied repository did not include a separate draggable widget editor in its active source tree.
+
+
+CUSTOMIZATION + NAVIGATION UPDATE
+- Every module and cosmetic gear menu now exposes Color, Size, Style, and Font.
+- Font choices: Vanilla and Aveor Bold (bold/shadow rendering using Minecraft 1.8.9 FontRenderer; not an external font file).
+- Style presets apply to all module text; crosshair and hit-marker retain their specialized styles.
+- Cosmetics footer has its own broad click target to return to Mods; Mods footer opens Move HUD on the left and Cosmetics on the right.
+- Settings persist in config/aveorclient.properties, with parent config directory creation handled automatically.

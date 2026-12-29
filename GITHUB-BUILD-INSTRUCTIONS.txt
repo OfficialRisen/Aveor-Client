@@ -13,3 +13,5 @@ it is not itself a compiled Minecraft mod JAR. GitHub Actions must complete
 successfully before a JAR artifact is available.
 
 Target: Minecraft Forge 1.8.9. The project uses the Gradle wrapper.
+
+HUD EDITOR: In game, press Right Shift and choose Move HUD. Drag the visible HUD panels to new positions. Press ESC to return; positions are saved automatically in config/aveorclient.properties. Target game version is Minecraft Forge 1.8.9.

@@ -1,0 +1,43 @@
+AVEOR CLIENT - FORGE 1.8.9
+
+COSMETICS (client-side player render layer)
+- Diamond Chestplate
+- Flame Cape
+- Star Cape
+- Wings
+- Cube Pet
+- Chick Pet
+- China Hat
+- Halo
+- Crown
+- Demon Horns
+- Bunny Ears
+- Purple Cape
+- Orbiting Stars
+
+ADDITIONAL CLIENT MODULES
+- Keystrokes HUD
+- Ping HUD
+- Direction HUD
+- Speed HUD
+- Biome HUD
+- Clock HUD
+- Potion HUD
+- Reach Display
+- Coordinates Card
+- Armor Durability
+
+HUD PLACEMENT
+Right Shift > Move HUD. Drag each enabled widget to the desired screen position. The Cosmetics footer opens a separate cosmetics page; it does not open the HUD editor. Positions are saved in config/aveorclient.properties when the editor closes. Use each module's gear button to adjust color, size, style, and font (Vanilla or Aveor Bold). Settings are saved in config/aveorclient.properties. Cosmetic tiles have their own gear settings too.
+
+All cosmetics are local visual layers on the player's own client; they are not uploaded to a server and are not automatically visible to other players. No Spotify, Twitch, or YouTube integrations are included.
+
+BUILD
+Upload the extracted project contents to GitHub. The included GitHub Actions workflow builds the Forge 1.8.9 mod and publishes the JAR as an Actions artifact. A successful build has not been confirmed in this offline environment; Gradle could not download its distribution because services.gradle.org was unreachable.
+
+Recent additions / notes:
+- Fireball Tracker HUD: displays the nearest loaded fireball's distance, or "none" when no fireball is nearby. It can be enabled, configured, and moved in the HUD editor.
+- Potion HUD: displays active potion names, amplifier levels, and remaining durations.
+- OptiFine is a separate third-party mod and is not bundled or reimplemented by Aveor. Aveor can be installed alongside a compatible OptiFine setup, subject to Forge/version compatibility.
+- Mouse input latency depends on Minecraft/LWJGL, operating system, drivers, and hardware. No universal client-side mouse-delay fix is claimed here.
+- Full legacy/Old Animations parity requires renderer-level patches and is not included in this update; a cosmetic toggle alone would not implement it.
