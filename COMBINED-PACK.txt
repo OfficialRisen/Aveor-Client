@@ -1,5 +1,19 @@
-This archive combines the current Aveor 1.8.9 source, modern UI, module icon atlas, potion HUD filter/icons, cosmetic preview, Astral textures, Forge project setup, GitHub Actions workflow, and the original JAR as a reference only.
+AVEOR CLIENT - FULL COMBINED PROJECT
 
-Use the source at Aveor-Client-UI-Update/src/main/java/com/aveor/AveorClient.java. A convenient root copy is also included as AveorClient.java.
-Do NOT install reference/aveorclient-1.1.0-reference.jar alongside the rebuilt mod.
-This package has ZIP integrity checked; it has not been verified by a live Minecraft runtime test.
+This package combines the latest corrected Forge 1.8.9 project with the
+original user-provided 1.1.0 JAR/source kept separately in reference/.
+
+Active implementation:
+- Latest AveorClient.java in src/main/java/com/aveor/
+- Modern dark-slate GUI with module icons and toggle cards
+- Cosmetics tab with local-player preview panel and mouse rotation
+- Astral cape and wings texture assets
+- Potion status icons and fallback bottle icon
+- Night Vision hidden only from Aveor's custom potion HUD
+- Existing module list, settings, HUD positioning, and keybind persistence
+- Forge Gradle setup and GitHub Actions workflow
+
+IMPORTANT:
+The original JAR in reference/ is not the rebuilt version. Do not install it.
+The updated JAR must be produced by the GitHub Actions build or a local Gradle
+build from this repository.

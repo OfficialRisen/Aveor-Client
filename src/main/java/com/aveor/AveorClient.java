@@ -1,127 +1,288 @@
 package com.aveor;
 
-import java.io.*;
-import java.util.*;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
+
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.*;
+import net.minecraft.client.entity.AbstractClientPlayer;
+import net.minecraft.client.model.ModelPlayer;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.GuiMultiplayer;
+import net.minecraft.client.gui.GuiOptions;
+import net.minecraft.client.gui.GuiSelectWorld;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.client.renderer.entity.RenderPlayer;
+import net.minecraft.client.renderer.entity.layers.LayerRenderer;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityTNTPrimed;
 import net.minecraft.entity.projectile.EntityFireball;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.*;
-import net.minecraftforge.client.event.*;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.BlockPos;
+import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.StringUtils;
+import net.minecraft.util.Vec3;
+import net.minecraftforge.client.event.DrawBlockHighlightEvent;
+import net.minecraftforge.client.event.GuiOpenEvent;
+import net.minecraftforge.client.event.MouseEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
-@Mod(modid = "aveorclient", version = "1.1.0", clientSideOnly = true)
+/**
+ * Aveor Client for Minecraft Forge 1.8.9.
+ * Single-file client mod with animated, player-attached cosmetic layers.
+ */
+@Mod(modid = AveorClient.MODID, name = "Aveor Client", version = "1.5.0-ui",
+     clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
 public class AveorClient {
-    static final String[] NAMES = {"FPS", "CPS", "XYZ Coords", "Name Tag", "Armor Status", "Toggle Sprint",
-        "Toggle Sneak", "Crosshair", "Block Overlay", "Hit Marker", "TNT Timer", "Rain", "Snow", "Fullbright", "Zoom",
-        "Item Physics", "Dia Chestplate", "Flame Cape", "Star Cape", "Wings", "Cube Pet", "Chick Pet",
-        "China Hat", "Halo", "Crown", "Demon Horns", "Bunny Ears", "Purple Cape", "Orbiting Stars",
-        "Keystrokes", "Ping HUD", "Direction HUD", "Speed HUD", "Biome HUD", "Clock HUD", "Potion HUD",
-        "Reach Display", "Coords Card", "Armor Durability", "Fireball Tracker", "Combo Display"};
-    static final int FPS = 0, CPS = 1, XYZ = 2, NAME = 3, ARMOR = 4, SPRINT = 5, SNEAK = 6, CROSS = 7,
-        BLOCK = 8, HIT = 9, TNT = 10, RAIN = 11, SNOW = 12, BRIGHT = 13, ZOOM = 14,
-        PHYSICS = 15, CHEST = 16, CAPE1 = 17, CAPE2 = 18, WINGS = 19, CUBE = 20, CHICK = 21,
-        CHINA = 22, HALO = 23, CROWN = 24, HORNS = 25, BUNNY = 26, PURPLE_CAPE = 27, STARS = 28,
-        KEYS = 29, PING = 30, DIRECTION = 31, SPEED = 32, BIOME = 33, CLOCK = 34, POTIONS = 35,
-        REACH = 36, COORD_CARD = 37, ARMOR_DURABILITY = 38, FIREBALL = 39, COMBO = 40;
+    public static final String MODID = "aveorclient";
+
+    private static final Minecraft MC = Minecraft.getMinecraft();
+    private static final ResourceLocation ASTRAL_WINGS_TEXTURE = new ResourceLocation(MODID, "textures/cosmetics/astral_wings.png");
+    private static final ResourceLocation ASTRAL_CAPE_TEXTURE = new ResourceLocation(MODID, "textures/cosmetics/astral_cape.png");
+
+    static final String[] NAMES = {
+        "FPS", "CPS", "XYZ Coords", "Name Tag", "Armor Status", "Toggle Sprint",
+        "Toggle Sneak", "Crosshair", "Block Overlay", "Hit Marker", "TNT Timer",
+        "Rain", "Snow", "Fullbright", "Zoom", "Item Physics", "Dia Chestplate",
+        "Flame Cape", "Star Cape", "Wings", "Cube Pet", "Chick Pet", "China Hat",
+        "Halo", "Crown", "Demon Horns", "Bunny Ears", "Purple Cape", "Orbiting Stars",
+        "Keystrokes", "Ping HUD", "Direction HUD", "Speed HUD", "Biome HUD", "Clock HUD",
+        "Potion HUD", "Reach Display", "Coords Card", "Armor Durability", "Fireball Tracker",
+        "Combo Display"
+    };
+
+    static final int FPS = 0, CPS = 1, XYZ = 2, NAME = 3, ARMOR = 4, SPRINT = 5,
+        SNEAK = 6, CROSS = 7, BLOCK = 8, HIT = 9, TNT = 10, RAIN = 11,
+        SNOW = 12, BRIGHT = 13, ZOOM = 14, PHYSICS = 15, CHEST = 16,
+        CAPE1 = 17, CAPE2 = 18, WINGS = 19, CUBE = 20, CHICK = 21,
+        CHINA = 22, HALO = 23, CROWN = 24, HORNS = 25, BUNNY = 26,
+        PURPLE_CAPE = 27, STARS = 28, KEYS = 29, PING = 30, DIRECTION = 31,
+        SPEED = 32, BIOME = 33, CLOCK = 34, POTIONS = 35, REACH = 36,
+        COORD_CARD = 37, ARMOR_DURABILITY = 38, FIREBALL = 39, COMBO = 40;
+
     static final float[] SIZES = {1F, 1.25F, 1.5F, 2F, 0.75F};
-    static final String[] COLOR_NAMES = {"White", "Red", "Green", "Blue", "Yellow", "Pink", "Aqua", "Orange", "Black", "Rainbow"};
-    static final int[] size = new int[NAMES.length], style = new int[NAMES.length], font = new int[NAMES.length];
+    static final String[] COLOR_NAMES = {"White", "Red", "Green", "Blue", "Yellow", "Pink", "Aqua", "Orange", "Black", "Rainbow", "Purple"};
+    static final int[] COLORS = {0xFFFFFFFF, 0xFFFF4444, 0xFF44FF66, 0xFF44AAFF,
+        0xFFFFDD33, 0xFFFF66DD, 0xFF33FFEE, 0xFFFF9922, 0xFF000000};
     static final String[] FONT_NAMES = {"Vanilla", "Aveor Bold"};
-    static final int[] COLORS = {0xFFFFFF, 0xFF4444, 0x44FF66, 0x44AAFF, 0xFFDD33, 0xFF66DD, 0x33FFEE, 0xFF9922, 0x000000};
+
+    static final int[] size = new int[NAMES.length];
+    static final int[] style = new int[NAMES.length];
+    static final int[] font = new int[NAMES.length];
+    static final int[] color = new int[NAMES.length];
+    static final int[] hudX = new int[NAMES.length];
+    static final int[] hudY = new int[NAMES.length];
     static final boolean[] background = new boolean[NAMES.length];
     static final boolean[] on = new boolean[NAMES.length];
-    static int sprintKeyCode = Keyboard.KEY_LCONTROL, zoomKeyCode = Keyboard.KEY_C;
-    static boolean fpsBoost = false;
-    private int savedParticleSetting = -1;
-    static final int[] color = new int[NAMES.length];
-    // Persisted screen-space positions for movable HUD widgets.
-    static final int[] hudX = new int[NAMES.length], hudY = new int[NAMES.length];
-    static final int[] MOD_IDS = {FPS,CPS,XYZ,NAME,ARMOR,SPRINT,SNEAK,CROSS,BLOCK,HIT,TNT,RAIN,SNOW,BRIGHT,ZOOM,PHYSICS,
-        KEYS,PING,DIRECTION,SPEED,BIOME,CLOCK,POTIONS,REACH,COORD_CARD,ARMOR_DURABILITY,FIREBALL,COMBO};
-    static final int[] COSMETIC_IDS = {CHEST,CAPE1,CAPE2,WINGS,CUBE,CHICK,CHINA,HALO,CROWN,HORNS,BUNNY,PURPLE_CAPE,STARS};
-    static {
-        hudX[FPS] = hudX[CPS] = hudX[XYZ] = hudX[SPRINT] = hudX[SNEAK] = 6;
-        hudY[FPS] = 6; hudY[CPS] = 20; hudY[XYZ] = 34; hudY[SPRINT] = 48; hudY[SNEAK] = 62;
-        hudX[NAME] = 6; hudY[NAME] = 6; hudX[ARMOR] = 6; hudY[ARMOR] = 190;
-        for (int i = KEYS; i <= COMBO; i++) { hudX[i] = 6; hudY[i] = 76 + (i - KEYS) * 14; }
-    }
 
-    private final Minecraft mc = Minecraft.getMinecraft();
-    private final KeyBinding menuKey = key("Open mod menu", Keyboard.KEY_RSHIFT);
-    private final KeyBinding sprintKey = key("Toggle sprint", sprintKeyCode);
-    private final KeyBinding sneakKey = key("Toggle sneak", Keyboard.KEY_B);
-    private final KeyBinding zoomKey = key("Zoom (hold)", zoomKeyCode);
-    private final KeyBinding perspectiveKey = key("Aveor Perspective", Keyboard.KEY_V);
-    private final List<Long> left = new ArrayList<Long>(), right = new ArrayList<Long>();
-    private boolean sprinting, sneaking, rained, brightApplied, zooming;
-    private float oldGamma, oldFov;
+    static final int[] MOD_IDS = {FPS, CPS, XYZ, NAME, ARMOR, SPRINT, SNEAK, CROSS,
+        BLOCK, HIT, TNT, RAIN, SNOW, BRIGHT, ZOOM, PHYSICS, KEYS, PING,
+        DIRECTION, SPEED, BIOME, CLOCK, POTIONS, REACH, COORD_CARD,
+        ARMOR_DURABILITY, FIREBALL, COMBO};
+    static final int[] COSMETIC_IDS = {CHEST, CAPE1, CAPE2, WINGS, CUBE, CHICK,
+        CHINA, HALO, CROWN, HORNS, BUNNY, PURPLE_CAPE, STARS};
+
+    static int sprintKeyCode = Keyboard.KEY_LCONTROL;
+    static int zoomKeyCode = Keyboard.KEY_C;
+    static boolean fpsBoost = false;
+
+    private KeyBinding menuKey;
+    private KeyBinding sprintKey;
+    private KeyBinding sneakKey;
+    private KeyBinding zoomKey;
+    private KeyBinding perspectiveKey;
+
+    private boolean sprinting;
+    private boolean sneaking;
+    private boolean aveorAppliedSprint;
+    private boolean aveorAppliedSneak;
+    private boolean rained;
+    private boolean brightApplied;
+    private boolean zooming;
+    private int savedParticleSetting = -1;
+    private float oldGamma;
+    private float oldFov;
     private long hitAt;
-    private int comboCount = 0;
-    private long lastComboHit = 0L;
+    private int comboCount;
+    private long lastComboHit;
     private int comboTargetId = -1;
 
-    private static KeyBinding key(String name, int code) {
-        KeyBinding k = new KeyBinding(name, code, "Aveor Client");
-        ClientRegistry.registerKeyBinding(k);
-        return k;
+    private final List<Long> leftClicks = new ArrayList<Long>();
+    private final List<Long> rightClicks = new ArrayList<Long>();
+
+    static {
+        for (int i = 0; i < NAMES.length; i++) {
+            background[i] = true;
+            hudX[i] = 8;
+            hudY[i] = 8 + i * 13;
+        }
+        hudX[FPS] = hudX[CPS] = hudX[XYZ] = hudX[SPRINT] = hudX[SNEAK] = 8;
+        hudY[FPS] = 8;
+        hudY[CPS] = 22;
+        hudY[XYZ] = 36;
+        hudY[SPRINT] = 50;
+        hudY[SNEAK] = 64;
+        hudX[NAME] = 8;
+        hudY[NAME] = 8;
+        hudX[ARMOR] = 8;
+        hudY[ARMOR] = 190;
+        hudX[KEYS] = 8;
+        hudY[KEYS] = 86;
+        hudX[POTIONS] = 8;
+        hudY[POTIONS] = 150;
+        color[CHEST] = 6;
+        color[CAPE1] = 1;
+        color[CAPE2] = 3;
+        color[CUBE] = 2;
+        color[CHICK] = 4;
+        color[CHINA] = 4;
+        color[HALO] = 4;
+        color[CROWN] = 4;
+        color[HORNS] = 1;
+        color[BUNNY] = 0;
+        color[PURPLE_CAPE] = 10;
+        color[WINGS] = 10;
+        color[CUBE] = 10;
+        color[HALO] = 10;
+        color[STARS] = 10;
+        color[CROWN] = 4;
     }
 
     @Mod.EventHandler
-    public void init(FMLInitializationEvent e) {
-        color[CHEST] = 6; color[CAPE1] = 1; color[CAPE2] = 3; color[CUBE] = 2; color[CHICK] = 4;
-        color[CHINA] = 4; color[HALO] = 4; color[CROWN] = 4; color[HORNS] = 1; color[BUNNY] = 0;
-        color[PURPLE_CAPE] = 5; color[STARS] = 4;
-        for (int i = 0; i < on.length; i++) { on[i] = false; background[i] = true; }
+    public void init(FMLInitializationEvent event) {
+        menuKey = registerKey("Open Aveor Menu", Keyboard.KEY_RSHIFT);
+        sprintKey = registerKey("Toggle Sprint", sprintKeyCode);
+        sneakKey = registerKey("Toggle Sneak", Keyboard.KEY_B);
+        zoomKey = registerKey("Zoom (hold)", zoomKeyCode);
+        perspectiveKey = registerKey("Aveor Perspective", Keyboard.KEY_V);
         load();
-        sprintKey.setKeyCode(sprintKeyCode); zoomKey.setKeyCode(zoomKeyCode); KeyBinding.resetKeyBindingArrayAndHash();
-        Extras.install();
+        sprintKey.setKeyCode(sprintKeyCode);
+        zoomKey.setKeyCode(zoomKeyCode);
+        KeyBinding.resetKeyBindingArrayAndHash();
         MinecraftForge.EVENT_BUS.register(this);
+        registerCosmeticLayers();
     }
 
-    static File file() { return new File(Minecraft.getMinecraft().mcDataDir, "config/aveorclient.properties"); }
+    private void registerCosmeticLayers() {
+        try {
+            for (RenderPlayer renderer : MC.getRenderManager().getSkinMap().values()) {
+                renderer.addLayer(new AveorCosmeticLayer(renderer));
+            }
+        } catch (Exception ex) {
+            System.err.println("[Aveor] Could not register cosmetic render layers.");
+            ex.printStackTrace();
+        }
+    }
+
+    private KeyBinding registerKey(String name, int code) {
+        KeyBinding binding = new KeyBinding(name, code, "Aveor Client");
+        ClientRegistry.registerKeyBinding(binding);
+        return binding;
+    }
+
+    static File file() {
+        return new File(MC.mcDataDir, "config/aveorclient.properties");
+    }
 
     static void load() {
-        try (InputStream in = new FileInputStream(file())) {
-            Properties p = new Properties();
+        File config = file();
+        if (!config.isFile()) {
+            applyAstralPreset();
+            return;
+        }
+        Properties p = new Properties();
+        try (FileInputStream in = new FileInputStream(config)) {
             p.load(in);
             sprintKeyCode = Integer.parseInt(p.getProperty("keySprint", "" + Keyboard.KEY_LCONTROL));
-            fpsBoost = Boolean.parseBoolean(p.getProperty("fpsBoost", "false"));
             zoomKeyCode = Integer.parseInt(p.getProperty("keyZoom", "" + Keyboard.KEY_C));
+            fpsBoost = Boolean.parseBoolean(p.getProperty("fpsBoost", "false"));
             for (int i = 0; i < on.length; i++) {
                 on[i] = Boolean.parseBoolean(p.getProperty("on" + i, "false"));
-                color[i] = Integer.parseInt(p.getProperty("color" + i, "" + color[i])) % COLOR_NAMES.length;
-                size[i] = Integer.parseInt(p.getProperty("size" + i, "0")) % SIZES.length;
-                style[i] = Math.abs(Integer.parseInt(p.getProperty("style" + i, "0"))) % 3;
+                color[i] = Math.floorMod(Integer.parseInt(p.getProperty("color" + i, "" + color[i])), COLOR_NAMES.length);
+                size[i] = Math.floorMod(Integer.parseInt(p.getProperty("size" + i, "0")), SIZES.length);
+                style[i] = Math.floorMod(Integer.parseInt(p.getProperty("style" + i, "0")), 3);
                 background[i] = Boolean.parseBoolean(p.getProperty("background" + i, "true"));
-                font[i] = Math.abs(Integer.parseInt(p.getProperty("font" + i, "0"))) % FONT_NAMES.length;
+                font[i] = Math.floorMod(Integer.parseInt(p.getProperty("font" + i, "0")), FONT_NAMES.length);
                 hudX[i] = Integer.parseInt(p.getProperty("hudX" + i, "" + hudX[i]));
                 hudY[i] = Integer.parseInt(p.getProperty("hudY" + i, "" + hudY[i]));
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ex) {
+            ex.printStackTrace();
+        }
+    }
+
+
+    /** Equip the Aveor Astral signature cosmetic loadout. */
+    static void applyAstralPreset() {
+        on[CAPE1] = false;
+        on[CAPE2] = false;
+        on[WINGS] = true;
+        on[HALO] = true;
+        on[CROWN] = true;
+        on[PURPLE_CAPE] = true;
+        on[CUBE] = true;
+        on[STARS] = true;
+        on[CHICK] = false;
+        on[CHINA] = false;
+        on[HORNS] = false;
+        on[BUNNY] = false;
+
+        color[WINGS] = 10;
+        color[HALO] = 10;
+        color[CROWN] = 4;
+        color[PURPLE_CAPE] = 10;
+        color[CUBE] = 10;
+        color[STARS] = 10;
+
+        size[WINGS] = 1;
+        size[HALO] = 0;
+        size[CROWN] = 0;
+        size[PURPLE_CAPE] = 1;
+        size[CUBE] = 0;
+        size[STARS] = 1;
+        save();
     }
 
     static void save() {
         Properties p = new Properties();
         p.setProperty("keySprint", "" + sprintKeyCode);
-        p.setProperty("fpsBoost", "" + fpsBoost);
         p.setProperty("keyZoom", "" + zoomKeyCode);
+        p.setProperty("fpsBoost", "" + fpsBoost);
         for (int i = 0; i < on.length; i++) {
             p.setProperty("on" + i, "" + on[i]);
             p.setProperty("color" + i, "" + color[i]);
@@ -132,94 +293,232 @@ public class AveorClient {
             p.setProperty("hudX" + i, "" + hudX[i]);
             p.setProperty("hudY" + i, "" + hudY[i]);
         }
-        try { File f = file(); if (f.getParentFile() != null) f.getParentFile().mkdirs(); try (OutputStream out = new FileOutputStream(f)) { p.store(out, "Aveor Client"); } }
-        catch (IOException ex) { ex.printStackTrace(); }
+        File f = file();
+        if (f.getParentFile() != null) f.getParentFile().mkdirs();
+        try (FileOutputStream out = new FileOutputStream(f)) {
+            p.store(out, "Aveor Client");
+        } catch (IOException ex) {
+            ex.printStackTrace();
+        }
     }
 
     @SubscribeEvent
-    public void openMainMenu(net.minecraftforge.client.event.GuiOpenEvent e) {
-        if (e.gui instanceof GuiMainMenu && !(e.gui instanceof AveorMainMenu)) e.gui = new AveorMainMenu();
+    public void openMainMenu(GuiOpenEvent event) {
+        if (event.gui instanceof GuiMainMenu && !(event.gui instanceof AveorMainMenu)) {
+            event.gui = new AveorMainMenu();
+        }
     }
 
     @SubscribeEvent
-    public void tick(TickEvent.ClientTickEvent e) {
-        if (e.phase != TickEvent.Phase.END || mc.thePlayer == null) return;
-        if (menuKey.isPressed()) mc.displayGuiScreen(new Menu());
-        while (sprintKey.isPressed()) sprinting = !sprinting;
-        if (perspectiveKey.isPressed()) mc.gameSettings.thirdPersonView = mc.gameSettings.thirdPersonView == 0 ? 1 : 0;
-        while (sneakKey.isPressed()) { sneaking = !sneaking; if (!sneaking) release(mc.gameSettings.keyBindSneak); }
-        if (on[SPRINT] && sprinting && mc.currentScreen == null) {
-            boolean moving = mc.gameSettings.keyBindForward.isKeyDown() || mc.gameSettings.keyBindBack.isKeyDown();
-            mc.thePlayer.setSprinting(moving && !mc.thePlayer.isSneaking());
-        } else if (mc.thePlayer.isSprinting()) mc.thePlayer.setSprinting(false);
-        if (on[SNEAK] && sneaking && mc.currentScreen == null) hold(mc.gameSettings.keyBindSneak);
+    public void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        if (MC.thePlayer == null || MC.theWorld == null) {
+            restoreTemporarySettings();
+            return;
+        }
 
-        // Lightweight client-side FPS mode: reduce particle load without changing world/gameplay state.
+        if (menuKey.isPressed() && MC.currentScreen == null) {
+            MC.displayGuiScreen(new Menu(false));
+        }
+
+        // A single key press toggles once; avoid a per-tick while-loop.
+        if (sprintKey.isPressed()) sprinting = !sprinting;
+        if (sneakKey.isPressed()) {
+            sneaking = !sneaking;
+            if (!sneaking && aveorAppliedSneak) release(MC.gameSettings.keyBindSneak);
+        }
+        if (perspectiveKey.isPressed()) {
+            MC.gameSettings.thirdPersonView = MC.gameSettings.thirdPersonView == 0 ? 1 : 0;
+        }
+
+        updateSprint();
+        updateSneak();
+        updateFpsBoost();
+        updateWeather();
+        updateBrightness();
+        updateZoom();
+    }
+
+    /**
+     * Toggle Sprint only overrides sprint when it actually needs to apply it.
+     * If vanilla sprint was already active, Aveor leaves it alone. It also
+     * never clears vanilla sprint when the module is disabled.
+     */
+    private void updateSprint() {
+        boolean movingForward = MC.gameSettings.keyBindForward.isKeyDown()
+            && !MC.gameSettings.keyBindBack.isKeyDown();
+        boolean enoughFood = MC.thePlayer.capabilities.isCreativeMode
+            || MC.thePlayer.getFoodStats().getFoodLevel() > 6;
+        boolean shouldSprint = on[SPRINT] && sprinting && MC.currentScreen == null
+            && movingForward && !MC.thePlayer.isSneaking()
+            && !MC.thePlayer.isUsingItem() && !MC.thePlayer.isRiding()
+            && enoughFood;
+
+        if (shouldSprint) {
+            if (!MC.thePlayer.isSprinting()) {
+                MC.thePlayer.setSprinting(true);
+                aveorAppliedSprint = true;
+            }
+        } else if (aveorAppliedSprint) {
+            MC.thePlayer.setSprinting(false);
+            aveorAppliedSprint = false;
+        }
+    }
+
+    private void updateSneak() {
+        boolean shouldSneak = on[SNEAK] && sneaking && MC.currentScreen == null;
+        if (shouldSneak) {
+            hold(MC.gameSettings.keyBindSneak);
+            aveorAppliedSneak = true;
+        } else if (aveorAppliedSneak) {
+            release(MC.gameSettings.keyBindSneak);
+            aveorAppliedSneak = false;
+        }
+    }
+
+    private void updateFpsBoost() {
         if (fpsBoost) {
-            if (savedParticleSetting < 0) savedParticleSetting = mc.gameSettings.particleSetting;
-            mc.gameSettings.particleSetting = 2;
+            if (savedParticleSetting < 0) savedParticleSetting = MC.gameSettings.particleSetting;
+            MC.gameSettings.particleSetting = 2;
         } else if (savedParticleSetting >= 0) {
-            mc.gameSettings.particleSetting = savedParticleSetting;
+            MC.gameSettings.particleSetting = savedParticleSetting;
             savedParticleSetting = -1;
         }
+    }
 
-        if (on[RAIN]) { mc.theWorld.setRainStrength(1F); rained = true; }
-        else if (rained) { mc.theWorld.setRainStrength(0F); rained = false; }
-        if (on[SNOW] && !mc.isGamePaused()) {
-            Random r = mc.theWorld.rand;
-            for (int i = 0; i < (int) (4 * SIZES[size[SNOW]]); i++)
-                mc.theWorld.spawnParticle(EnumParticleTypes.SNOW_SHOVEL, mc.thePlayer.posX + r.nextInt(24) - 12,
-                    mc.thePlayer.posY + 2 + r.nextInt(6), mc.thePlayer.posZ + r.nextInt(24) - 12, 0, -0.1, 0);
+    private void updateWeather() {
+        if (on[RAIN]) {
+            MC.theWorld.setRainStrength(1F);
+            rained = true;
+        } else if (rained) {
+            MC.theWorld.setRainStrength(0F);
+            rained = false;
         }
-        if (on[BRIGHT]) {
-            if (!brightApplied) { oldGamma = mc.gameSettings.gammaSetting; brightApplied = true; }
-            mc.gameSettings.gammaSetting = 10F;
-        } else if (brightApplied) { mc.gameSettings.gammaSetting = oldGamma; brightApplied = false; }
+        if (on[SNOW] && !MC.isGamePaused()) {
+            for (int i = 0; i < 4 * SIZES[size[SNOW]]; i++) {
+                MC.theWorld.spawnParticle(EnumParticleTypes.SNOW_SHOVEL,
+                    MC.thePlayer.posX + MC.theWorld.rand.nextInt(24) - 12,
+                    MC.thePlayer.posY + 2 + MC.theWorld.rand.nextInt(6),
+                    MC.thePlayer.posZ + MC.theWorld.rand.nextInt(24) - 12,
+                    0, -0.1, 0);
+            }
+        }
+    }
 
-        boolean want = on[ZOOM] && zoomKey.isKeyDown() && mc.currentScreen == null;
-        if (want && !zooming) { oldFov = mc.gameSettings.fovSetting; zooming = true; }
+    private void updateBrightness() {
+        if (on[BRIGHT]) {
+            if (!brightApplied) {
+                oldGamma = MC.gameSettings.gammaSetting;
+                brightApplied = true;
+            }
+            MC.gameSettings.gammaSetting = 10F;
+        } else if (brightApplied) {
+            MC.gameSettings.gammaSetting = oldGamma;
+            brightApplied = false;
+        }
+    }
+
+    private void updateZoom() {
+        boolean wantZoom = on[ZOOM] && zoomKey.isKeyDown() && MC.currentScreen == null;
+        if (wantZoom && !zooming) {
+            oldFov = MC.gameSettings.fovSetting;
+            zooming = true;
+        }
         if (zooming) {
-            float target = want ? 30F / SIZES[size[ZOOM]] : oldFov;
-            mc.gameSettings.fovSetting += (target - mc.gameSettings.fovSetting) * 0.28F;
-            if (!want && Math.abs(mc.gameSettings.fovSetting - oldFov) < 0.35F) {
-                mc.gameSettings.fovSetting = oldFov;
+            float target = wantZoom ? 30F / SIZES[size[ZOOM]] : oldFov;
+            MC.gameSettings.fovSetting += (target - MC.gameSettings.fovSetting) * 0.28F;
+            if (!wantZoom && Math.abs(MC.gameSettings.fovSetting - oldFov) < 0.35F) {
+                MC.gameSettings.fovSetting = oldFov;
                 zooming = false;
             }
         }
     }
 
-    static int rgb(int id) {
-        if (color[id] < COLORS.length) return COLORS[color[id]];
-        return java.awt.Color.HSBtoRGB(System.currentTimeMillis() % 3000 / 3000F, .8F, 1F) & 0xFFFFFF;
+    private void restoreTemporarySettings() {
+        if (brightApplied) {
+            MC.gameSettings.gammaSetting = oldGamma;
+            brightApplied = false;
+        }
+        if (savedParticleSetting >= 0) {
+            MC.gameSettings.particleSetting = savedParticleSetting;
+            savedParticleSetting = -1;
+        }
+        if (zooming) {
+            MC.gameSettings.fovSetting = oldFov;
+            zooming = false;
+        }
+        if (aveorAppliedSneak) {
+            release(MC.gameSettings.keyBindSneak);
+            aveorAppliedSneak = false;
+        }
+        if (aveorAppliedSprint && MC.thePlayer != null) {
+            MC.thePlayer.setSprinting(false);
+            aveorAppliedSprint = false;
+        }
     }
 
-    private void hold(KeyBinding k) { KeyBinding.setKeyBindState(k.getKeyCode(), true); }
+    private void hold(KeyBinding binding) {
+        KeyBinding.setKeyBindState(binding.getKeyCode(), true);
+    }
 
-    private void release(KeyBinding k) { KeyBinding.setKeyBindState(k.getKeyCode(), false); }
+    private void release(KeyBinding binding) {
+        KeyBinding.setKeyBindState(binding.getKeyCode(), false);
+    }
+
+    static int rgb(int id) {
+        if (color[id] >= 0 && color[id] < COLORS.length) return COLORS[color[id]];
+        if (color[id] == 10) return 0xFF9B5CFF;
+        return java.awt.Color.HSBtoRGB((System.currentTimeMillis() % 3000L) / 3000F, 0.8F, 1F);
+    }
 
     @SubscribeEvent
-    public void mouse(MouseEvent e) {
-        if (e.buttonstate && e.button == 0) left.add(System.currentTimeMillis());
-        if (e.buttonstate && e.button == 1) right.add(System.currentTimeMillis());
+    public void mouse(MouseEvent event) {
+        if (!event.buttonstate) return;
+        long now = System.currentTimeMillis();
+        if (event.button == 0) leftClicks.add(now);
+        if (event.button == 1) rightClicks.add(now);
     }
 
     private int cps(List<Long> clicks) {
         long now = System.currentTimeMillis();
-        while (!clicks.isEmpty() && now - clicks.get(0) > 1000) clicks.remove(0);
+        while (!clicks.isEmpty() && now - clicks.get(0) > 1000L) clicks.remove(0);
         return clicks.size();
     }
 
-    @SubscribeEvent
-    public void crosshair(RenderGameOverlayEvent.Pre e) {
-        if (!on[CROSS] || e.type != RenderGameOverlayEvent.ElementType.CROSSHAIRS) return;
-        e.setCanceled(true);
-        int x = e.resolution.getScaledWidth() / 2, y = e.resolution.getScaledHeight() / 2, c = 0xFF000000 | rgb(CROSS);
+    private void text(String value, int x, int y, int id) {
+        float scale = SIZES[size[id]];
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y, 0);
-        GlStateManager.scale(SIZES[size[CROSS]], SIZES[size[CROSS]], 1);
-        if (style[CROSS] == 1) Gui.drawRect(-1, -1, 2, 2, c);
-        else if (style[CROSS] == 2) square(4, c);
-        else {
+        GlStateManager.scale(scale, scale, 1F);
+        int width = MC.fontRendererObj.getStringWidth(value);
+        if (background[id]) Gui.drawRect(-2, -2, width + 2, 9, 0x90000000);
+        MC.fontRendererObj.drawString(value, 0, 0, 0xFF000000 | rgb(id), font[id] == 1);
+        GlStateManager.popMatrix();
+    }
+
+    private int line(int id) {
+        return (int)(12F * SIZES[size[id]]);
+    }
+
+    private void drawWidget(int id, String value) {
+        text(value, hudX[id], hudY[id], id);
+    }
+
+    @SubscribeEvent
+    public void crosshair(RenderGameOverlayEvent.Pre event) {
+        if (!on[CROSS] || event.type != RenderGameOverlayEvent.ElementType.CROSSHAIRS) return;
+        event.setCanceled(true);
+        int x = event.resolution.getScaledWidth() / 2;
+        int y = event.resolution.getScaledHeight() / 2;
+        int c = 0xFF000000 | rgb(CROSS);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0);
+        GlStateManager.scale(SIZES[size[CROSS]], SIZES[size[CROSS]], 1F);
+        if (style[CROSS] == 1) {
+            Gui.drawRect(-1, -1, 2, 2, c);
+        } else if (style[CROSS] == 2) {
+            drawSquare(4, c);
+        } else {
             Gui.drawRect(-6, 0, -2, 1, c);
             Gui.drawRect(3, 0, 7, 1, c);
             Gui.drawRect(0, -6, 1, -2, c);
@@ -228,255 +527,282 @@ public class AveorClient {
         GlStateManager.popMatrix();
     }
 
-    private void square(int r, int c) {
-        Gui.drawRect(-r, -r, r + 1, -r + 1, c);
-        Gui.drawRect(-r, r, r + 1, r + 1, c);
-        Gui.drawRect(-r, -r, -r + 1, r + 1, c);
-        Gui.drawRect(r, -r, r + 1, r + 1, c);
-    }
-
-    private void text(String t, int x, int y, int mod) {
-        float k = SIZES[size[mod]];
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(x, y, 0);
-        GlStateManager.scale(k, k, 1);
-        if (background[mod]) Gui.drawRect(-2, -2, mc.fontRendererObj.getStringWidth(t) + 2, 9, 0x90000000);
-        mc.fontRendererObj.drawString(t, 0, 0, 0xFF000000 | rgb(mod), font[mod] == 1);
-        GlStateManager.popMatrix();
-    }
-
-    private int line(int mod) { return (int) (12 * SIZES[size[mod]]); }
-
-    private void drawWidget(int id, String label) {
-        text(label, hudX[id], hudY[id], id);
-    }
-
-    // Compact LabyMod-inspired WASD pad with a long spacebar; mouse buttons are intentionally omitted.
-    private void drawKeystrokes() {
-        int id = KEYS;
-        float scale = SIZES[size[id]];
-        int x = hudX[id], y = hudY[id];
-        int keyW = 22, keyH = 20, gap = 3;
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(x, y, 0);
-        GlStateManager.scale(scale, scale, 1F);
-        drawKey(Keyboard.isKeyDown(Keyboard.KEY_W), keyW, keyH, gap + keyW + gap, 0, "W", id);
-        drawKey(Keyboard.isKeyDown(Keyboard.KEY_A), keyW, keyH, 0, keyH + gap, "A", id);
-        drawKey(Keyboard.isKeyDown(Keyboard.KEY_S), keyW, keyH, keyW + gap, keyH + gap, "S", id);
-        drawKey(Keyboard.isKeyDown(Keyboard.KEY_D), keyW, keyH, (keyW + gap) * 2, keyH + gap, "D", id);
-        boolean space = mc.gameSettings.keyBindJump.isKeyDown();
-        int barW = keyW * 3 + gap * 2;
-        int barY = (keyH + gap) * 2;
-        Gui.drawRect(0, barY, barW, barY + 10, 0xFF8A8495);
-        Gui.drawRect(1, barY + 1, barW - 1, barY + 9, space ? 0xFF9B5CF6 : 0xCC242131);
-        Gui.drawRect(3, barY + 3, barW - 3, barY + 4, space ? 0xFFE4D4FF : 0xFF514B5D);
-        GlStateManager.popMatrix();
-    }
-
-    private void drawKey(boolean pressed, int w, int h, int x, int y, String label, int id) {
-        Gui.drawRect(x, y, x + w, y + h, pressed ? 0xFF9B5CF6 : 0xCC242131);
-        Gui.drawRect(x, y, x + w, y + 1, 0xFF6E55A6);
-        mc.fontRendererObj.drawString(label, x + (w - mc.fontRendererObj.getStringWidth(label)) / 2,
-            y + 6, 0xFFFFFFFF, true);
+    private void drawSquare(int radius, int c) {
+        Gui.drawRect(-radius, -radius, radius + 1, -radius + 1, c);
+        Gui.drawRect(-radius, radius, radius + 1, radius + 1, c);
+        Gui.drawRect(-radius, -radius, -radius + 1, radius + 1, c);
+        Gui.drawRect(radius, -radius, radius + 1, radius + 1, c);
     }
 
     @SubscribeEvent
-    public void hud(RenderGameOverlayEvent.Post e) {
-        if (e.type != RenderGameOverlayEvent.ElementType.ALL || mc.gameSettings.showDebugInfo) return;
-        int w = e.resolution.getScaledWidth(), h = e.resolution.getScaledHeight();
+    public void hud(RenderGameOverlayEvent.Post event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL || MC.thePlayer == null
+                || MC.theWorld == null || MC.gameSettings.showDebugInfo) return;
+
+        int screenW = event.resolution.getScaledWidth();
+        int screenH = event.resolution.getScaledHeight();
         if (on[FPS]) drawWidget(FPS, "FPS " + Minecraft.getDebugFPS());
-        if (on[CPS]) drawWidget(CPS, "CPS : " + cps(left) + " : " + cps(right));
-        if (on[XYZ]) drawWidget(XYZ, String.format("X: %.1f  Y: %.1f  Z: %.1f", mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ));
+        if (on[CPS]) drawWidget(CPS, "CPS  " + cps(leftClicks) + " / " + cps(rightClicks));
+        if (on[XYZ]) drawWidget(XYZ, String.format(Locale.US, "X %.1f  Y %.1f  Z %.1f",
+            MC.thePlayer.posX, MC.thePlayer.posY, MC.thePlayer.posZ));
         if (on[SPRINT] && sprinting) drawWidget(SPRINT, "[Sprinting]");
         if (on[SNEAK] && sneaking) drawWidget(SNEAK, "[Sneaking]");
-        if (on[NAME]) drawWidget(NAME, mc.getSession().getUsername());
+        if (on[NAME]) drawWidget(NAME, MC.getSession().getUsername());
         if (on[KEYS]) drawKeystrokes();
-        if (on[PING]) drawWidget(PING, "Ping: " + ping() + " ms");
-        if (on[DIRECTION]) drawWidget(DIRECTION, "Facing: " + direction());
-        if (on[SPEED]) drawWidget(SPEED, String.format("Speed: %.2f m/s", Math.sqrt(mc.thePlayer.motionX*mc.thePlayer.motionX + mc.thePlayer.motionZ*mc.thePlayer.motionZ) * 20));
-        if (on[BIOME]) drawWidget(BIOME, "Biome: " + mc.theWorld.getBiomeGenForCoords(new BlockPos(mc.thePlayer)).biomeName);
-        if (on[CLOCK]) drawWidget(CLOCK, new java.text.SimpleDateFormat("HH:mm:ss").format(new Date()));
-        if (on[POTIONS]) {
-            int py = 0;
-            for (net.minecraft.potion.PotionEffect effect : mc.thePlayer.getActivePotionEffects()) {
-                net.minecraft.potion.Potion potion = net.minecraft.potion.Potion.potionTypes[effect.getPotionID()];
-                String label = (potion == null ? "Potion" : net.minecraft.util.StringUtils.stripControlCodes(potion.getName()))
-                    + (effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "") + "  "
-                    + net.minecraft.potion.Potion.getDurationString(effect);
-                text(label, hudX[POTIONS], hudY[POTIONS] + py * line(POTIONS), POTIONS);
-                py++;
+        if (on[PING]) drawWidget(PING, "Ping " + ping() + " ms");
+        if (on[DIRECTION]) drawWidget(DIRECTION, "Facing " + direction());
+        if (on[SPEED]) {
+            double speed = Math.sqrt(MC.thePlayer.motionX * MC.thePlayer.motionX
+                + MC.thePlayer.motionZ * MC.thePlayer.motionZ) * 20D;
+            drawWidget(SPEED, String.format(Locale.US, "Speed %.2f m/s", speed));
+        }
+        if (on[BIOME]) {
+            drawWidget(BIOME, "Biome " + MC.theWorld.getBiomeGenForCoords(new BlockPos(MC.thePlayer)).biomeName);
+        }
+        if (on[CLOCK]) drawWidget(CLOCK, new SimpleDateFormat("HH:mm:ss").format(new Date()));
+        if (on[POTIONS]) drawPotionHud();
+        if (on[COORD_CARD]) {
+            drawWidget(COORD_CARD, String.format(Locale.US, "XYZ %.1f / %.1f / %.1f",
+                MC.thePlayer.posX, MC.thePlayer.posY, MC.thePlayer.posZ));
+        }
+        if (on[ARMOR]) drawArmorHud(ARMOR, false);
+        if (on[ARMOR_DURABILITY]) drawArmorHud(ARMOR_DURABILITY, true);
+        if (on[REACH]) {
+            MovingObjectPosition hit = MC.objectMouseOver;
+            if (hit != null && hit.hitVec != null) {
+                drawWidget(REACH, String.format(Locale.US, "Reach %.2f",
+                    MC.thePlayer.getPositionEyes(1F).distanceTo(hit.hitVec)));
             }
         }
         if (on[COMBO]) {
             if (System.currentTimeMillis() - lastComboHit > 2500L) comboCount = 0;
-            drawWidget(COMBO, "Combo: " + comboCount);
+            drawWidget(COMBO, "Combo " + comboCount);
         }
-        if (on[FIREBALL]) {
-            EntityFireball nearest = null;
-            double nearestDistance = Double.MAX_VALUE;
-            for (Entity entity : mc.theWorld.loadedEntityList) {
-                if (entity instanceof EntityFireball) {
-                    double d = mc.thePlayer.getDistanceToEntity(entity);
-                    if (d < nearestDistance) { nearestDistance = d; nearest = (EntityFireball) entity; }
-                }
+        if (on[FIREBALL]) drawFireballHud();
+        if (on[HIT] && System.currentTimeMillis() - hitAt < 250L) drawHitMarker(screenW, screenH);
+    }
+
+    private void drawArmorHud(int id, boolean durability) {
+        int y = hudY[id];
+        for (ItemStack stack : MC.thePlayer.inventory.armorInventory) {
+            if (stack == null) continue;
+            String value;
+            if (durability && stack.isItemStackDamageable()) {
+                value = stack.getDisplayName() + " " + (stack.getMaxDamage() - stack.getItemDamage())
+                    + "/" + stack.getMaxDamage();
+            } else if (!durability) {
+                value = stack.getDisplayName();
+            } else {
+                continue;
             }
-            drawWidget(FIREBALL, nearest == null ? "Fireball: none" : String.format("Fireball: %.1fm", nearestDistance));
-        }
-        if (on[REACH]) { MovingObjectPosition hit = mc.objectMouseOver; if (hit != null && hit.hitVec != null) drawWidget(REACH, String.format("Reach: %.2f", mc.thePlayer.getPositionEyes(1F).distanceTo(hit.hitVec))); }
-        if (on[COORD_CARD]) drawWidget(COORD_CARD, String.format("XYZ  %.1f / %.1f / %.1f", mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ));
-        if (on[ARMOR_DURABILITY]) { int dy = 0; for (ItemStack stack : mc.thePlayer.inventory.armorInventory) if (stack != null && stack.isItemStackDamageable()) { text(stack.getDisplayName() + " " + (stack.getMaxDamage()-stack.getItemDamage()) + "/" + stack.getMaxDamage(), hudX[ARMOR_DURABILITY], hudY[ARMOR_DURABILITY] + dy++ * line(ARMOR_DURABILITY), ARMOR_DURABILITY); } }
-        if (on[ARMOR]) {
-            int row = 0;
-            for (ItemStack stack : mc.thePlayer.inventory.armorInventory) {
-                if (stack != null && stack.isItemStackDamageable()) {
-                    String label = stack.getDisplayName() + " " + (stack.getMaxDamage() - stack.getItemDamage());
-                    text(label, hudX[ARMOR], hudY[ARMOR] + row * line(ARMOR), ARMOR);
-                    row++;
-                }
-            }
-        }
-        if (on[HIT] && System.currentTimeMillis() - hitAt < 250) {
-            int x = w / 2, cy = h / 2, c = 0xFF000000 | rgb(HIT);
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(x, cy, 0);
-            GlStateManager.scale(SIZES[size[HIT]], SIZES[size[HIT]], 1);
-            if (style[HIT] == 2) square(7, c);
-            else {
-                if (style[HIT] == 1) GlStateManager.rotate(45, 0, 0, 1);
-                for (int i = 4; i < 9; i++)
-                    for (int sx = -1; sx <= 1; sx += 2)
-                        for (int sy = -1; sy <= 1; sy += 2)
-                            Gui.drawRect(sx * i, sy * i, sx * i + 1, sy * i + 1, c);
-            }
-            GlStateManager.popMatrix();
+            text(value, hudX[id], y, id);
+            y += line(id);
         }
     }
 
-    private int ping() {
-        try { net.minecraft.client.network.NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()); return info == null ? 0 : info.getResponseTime(); }
-        catch (Exception ex) { return 0; }
+    private void drawPotionHud() {
+        int y = hudY[POTIONS];
+        for (PotionEffect effect : MC.thePlayer.getActivePotionEffects()) {
+            Potion potion = Potion.potionTypes[effect.getPotionID()];
+            if (potion == null) continue;
+            // Hide vanilla Night Vision from Aveor's custom potion HUD only.
+            // The Minecraft status effect itself is not removed or modified.
+            if (potion == Potion.nightVision) continue;
+            int icon = potion.getStatusIconIndex();
+            String name = StringUtils.stripControlCodes(potion.getName());
+            String amplifier = effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "";
+            String duration = Potion.getDurationString(effect);
+            int iconX = hudX[POTIONS];
+            int iconY = y - 3;
+
+            // Draw the vanilla 1.8.9 effect sprite when one exists. The custom bottle
+            // below is a fallback for modded effects without a status-icon index.
+            if (icon >= 0) {
+                MC.getTextureManager().bindTexture(new ResourceLocation("textures/gui/container/inventory.png"));
+                GlStateManager.enableTexture2D();
+                GlStateManager.color(1F, 1F, 1F, 1F);
+                int iconU = (icon % 8) * 18;
+                int iconV = 198 + (icon / 8) * 18;
+                Gui.drawModalRectWithCustomSizedTexture(iconX, iconY,
+                    iconU, iconV, 18, 18, 256F, 256F);
+            } else {
+                drawPotionBottleIcon(iconX, iconY, potion.getLiquidColor());
+            }
+            text(name + amplifier + "  " + duration, hudX[POTIONS] + 21, y, POTIONS);
+            y += line(POTIONS) + 5;
+        }
     }
+
+    /** Small vector potion-bottle fallback for effects without a vanilla sprite. */
+    private void drawPotionBottleIcon(int x, int y, int liquidColor) {
+        int liquid = 0xFF000000 | (liquidColor & 0xFFFFFF);
+        Gui.drawRect(x + 2, y + 2, x + 16, y + 18, 0xAA111722);
+        Gui.drawRect(x + 6, y + 1, x + 12, y + 5, 0xFFE4EAF2);
+        Gui.drawRect(x + 7, y + 5, x + 11, y + 8, 0xFFB8C4D4);
+        Gui.drawRect(x + 4, y + 8, x + 14, y + 17, 0xFFE3EAF4);
+        Gui.drawRect(x + 5, y + 10, x + 13, y + 16, liquid);
+        Gui.drawRect(x + 6, y + 9, x + 8, y + 14, 0x99FFFFFF);
+        Gui.drawRect(x + 4, y + 16, x + 14, y + 18, 0xFF9CA9BA);
+    }
+
+    private void drawKeystrokes() {
+        int x = hudX[KEYS];
+        int y = hudY[KEYS];
+        int keyW = 22;
+        int keyH = 20;
+        int gap = 3;
+        drawKey(Keyboard.isKeyDown(Keyboard.KEY_W), x + keyW + gap, y, keyW, keyH, "W");
+        drawKey(Keyboard.isKeyDown(Keyboard.KEY_A), x, y + keyH + gap, keyW, keyH, "A");
+        drawKey(Keyboard.isKeyDown(Keyboard.KEY_S), x + keyW + gap, y + keyH + gap, keyW, keyH, "S");
+        drawKey(Keyboard.isKeyDown(Keyboard.KEY_D), x + (keyW + gap) * 2, y + keyH + gap, keyW, keyH, "D");
+        int barW = keyW * 3 + gap * 2;
+        int barY = y + (keyH + gap) * 2;
+        Gui.drawRect(x, barY, x + barW, barY + 10,
+            MC.gameSettings.keyBindJump.isKeyDown() ? 0xFF9B5CF6 : 0xCC242131);
+    }
+
+    private void drawKey(boolean pressed, int x, int y, int w, int h, String label) {
+        Gui.drawRect(x, y, x + w, y + h, pressed ? 0xFF9B5CF6 : 0xCC242131);
+        MC.fontRendererObj.drawString(label,
+            x + (w - MC.fontRendererObj.getStringWidth(label)) / 2,
+            y + 6, 0xFFFFFFFF, false);
+    }
+
+    private int ping() {
+        try {
+            NetworkPlayerInfo info = MC.getNetHandler().getPlayerInfo(MC.thePlayer.getUniqueID());
+            return info == null ? 0 : info.getResponseTime();
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
     private String direction() {
-        float yaw = mc.thePlayer.rotationYaw % 360F; if (yaw < 0) yaw += 360F;
+        float yaw = MC.thePlayer.rotationYaw % 360F;
+        if (yaw < 0) yaw += 360F;
         String[] dirs = {"South", "South-West", "West", "North-West", "North", "North-East", "East", "South-East"};
         return dirs[Math.round(yaw / 45F) % 8];
     }
 
-    @SubscribeEvent
-    public void attack(AttackEntityEvent e) {
-        if (e.entityPlayer == mc.thePlayer) hitAt = System.currentTimeMillis();
-    }
-
-    @SubscribeEvent
-    public void block(DrawBlockHighlightEvent e) {
-        if (!on[BLOCK] || e.target == null || e.target.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return;
-        e.setCanceled(true);
-        BlockPos pos = e.target.getBlockPos();
-        Block b = mc.theWorld.getBlockState(pos).getBlock();
-        b.setBlockBoundsBasedOnState(mc.theWorld, pos);
-        Entity p = e.player;
-        float t = e.partialTicks;
-        AxisAlignedBB a = b.getSelectedBoundingBox(mc.theWorld, pos).expand(0.003, 0.003, 0.003).offset(
-            -(p.lastTickPosX + (p.posX - p.lastTickPosX) * t),
-            -(p.lastTickPosY + (p.posY - p.lastTickPosY) * t),
-            -(p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * t));
-        int c = rgb(BLOCK);
-        GlStateManager.enableBlend();
-        GlStateManager.disableTexture2D();
-        GlStateManager.color((c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F, 1F);
-        GL11.glLineWidth(4F * SIZES[size[BLOCK]]);
-        double[] xs = {a.minX, a.maxX}, ys = {a.minY, a.maxY}, zs = {a.minZ, a.maxZ};
-        GL11.glBegin(GL11.GL_LINES);
-        for (int i = 0; i < 2; i++)
-            for (int j = 0; j < 2; j++) {
-                GL11.glVertex3d(xs[0], ys[i], zs[j]); GL11.glVertex3d(xs[1], ys[i], zs[j]);
-                GL11.glVertex3d(xs[i], ys[0], zs[j]); GL11.glVertex3d(xs[i], ys[1], zs[j]);
-                GL11.glVertex3d(xs[i], ys[j], zs[0]); GL11.glVertex3d(xs[i], ys[j], zs[1]);
+    private void drawFireballHud() {
+        EntityFireball nearest = null;
+        double nearestDistance = Double.MAX_VALUE;
+        for (Object object : MC.theWorld.loadedEntityList) {
+            if (object instanceof EntityFireball) {
+                Entity entity = (Entity)object;
+                double distance = MC.thePlayer.getDistanceToEntity(entity);
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearest = (EntityFireball)object;
+                }
             }
-        GL11.glEnd();
-        GL11.glLineWidth(1F);
-        GlStateManager.color(1F, 1F, 1F, 1F);
-        GlStateManager.enableTexture2D();
-        GlStateManager.disableBlend();
-    }
-
-    @SubscribeEvent
-    public void tnt(RenderWorldLastEvent e) {
-        if (on[FIREBALL] && mc.thePlayer != null && mc.theWorld != null) drawFireballTarget(e.partialTicks);
-        if (!on[TNT]) return;
-        RenderManager rm = mc.getRenderManager();
-        float t = e.partialTicks;
-        for (Entity en : mc.theWorld.loadedEntityList) {
-            if (!(en instanceof EntityTNTPrimed)) continue;
-            String s = String.format("%.1fs", Math.max(0, ((EntityTNTPrimed) en).fuse - t) / 20F);
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(en.lastTickPosX + (en.posX - en.lastTickPosX) * t - rm.viewerPosX,
-                en.lastTickPosY + (en.posY - en.lastTickPosY) * t - rm.viewerPosY + 1.5,
-                en.lastTickPosZ + (en.posZ - en.lastTickPosZ) * t - rm.viewerPosZ);
-            GlStateManager.rotate(-rm.playerViewY, 0, 1, 0);
-            GlStateManager.rotate(rm.playerViewX, 1, 0, 0);
-            float k = 0.03F * SIZES[size[TNT]];
-            GlStateManager.scale(-k, -k, k);
-            GlStateManager.disableLighting();
-            GlStateManager.disableDepth();
-            text(s, -mc.fontRendererObj.getStringWidth(s) / 2, 0, TNT);
-            GlStateManager.enableDepth();
-            GlStateManager.enableLighting();
-            GlStateManager.popMatrix();
         }
+        drawWidget(FIREBALL, nearest == null ? "Fireball: none" : String.format(Locale.US, "Fireball %.1fm", nearestDistance));
+    }
+
+    private void drawHitMarker(int width, int height) {
+        int x = width / 2;
+        int y = height / 2;
+        int c = 0xFF000000 | rgb(HIT);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0);
+        GlStateManager.scale(SIZES[size[HIT]], SIZES[size[HIT]], 1F);
+        if (style[HIT] == 2) {
+            drawSquare(7, c);
+        } else {
+            if (style[HIT] == 1) GlStateManager.rotate(45F, 0F, 0F, 1F);
+            for (int i = 4; i < 9; i++) {
+                for (int sx = -1; sx <= 1; sx += 2) {
+                    for (int sy = -1; sy <= 1; sy += 2) {
+                        Gui.drawRect(sx * i, sy * i, sx * i + 1, sy * i + 1, c);
+                    }
+                }
+            }
+        }
+        GlStateManager.popMatrix();
     }
 
     @SubscribeEvent
-    public void onLivingHurt(LivingHurtEvent event) {
-        if (mc.thePlayer == null || mc.theWorld == null || event.entityLiving == null) return;
-        if (event.source != null && event.source.getEntity() == mc.thePlayer) {
-            int targetId = event.entityLiving.getEntityId();
+    public void attack(AttackEntityEvent event) {
+        if (event.entityPlayer == MC.thePlayer) hitAt = System.currentTimeMillis();
+    }
+
+    @SubscribeEvent
+    public void livingHurt(LivingHurtEvent event) {
+        if (MC.thePlayer == null || event.entityLiving == null || event.source == null) return;
+        if (event.source.getEntity() == MC.thePlayer) {
             long now = System.currentTimeMillis();
-            if (targetId != comboTargetId || now - lastComboHit > 2500L) comboCount = 0;
-            comboTargetId = targetId;
+            int target = event.entityLiving.getEntityId();
+            if (target != comboTargetId || now - lastComboHit > 2500L) comboCount = 0;
+            comboTargetId = target;
             comboCount++;
             lastComboHit = now;
         }
     }
 
-    private void drawFireballTarget(float partialTicks) {
-        RenderManager rm = mc.getRenderManager();
-        for (Entity entity : mc.theWorld.loadedEntityList) {
-            if (!(entity instanceof EntityFireball)) continue;
-            EntityFireball fireball = (EntityFireball) entity;
-            Vec3 start = new Vec3(fireball.posX, fireball.posY, fireball.posZ);
-            Vec3 end = start.addVector(fireball.motionX * 20.0D, fireball.motionY * 20.0D, fireball.motionZ * 20.0D);
-            MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(start, end, false, true, false);
-            if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) continue;
-            BlockPos pos = hit.getBlockPos();
-            Block block = mc.theWorld.getBlockState(pos).getBlock();
-            block.setBlockBoundsBasedOnState(mc.theWorld, pos);
-            AxisAlignedBB box = block.getSelectedBoundingBox(mc.theWorld, pos).expand(0.025D, 0.025D, 0.025D).offset(
-                -rm.viewerPosX, -rm.viewerPosY, -rm.viewerPosZ);
-            double[][] corners = {{box.minX,box.minY,box.minZ},{box.maxX,box.minY,box.minZ},
-                {box.maxX,box.maxY,box.minZ},{box.minX,box.maxY,box.minZ},
-                {box.minX,box.minY,box.maxZ},{box.maxX,box.minY,box.maxZ},
-                {box.maxX,box.maxY,box.maxZ},{box.minX,box.maxY,box.maxZ}};
-            int[][] edges = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
-            GlStateManager.pushMatrix();
-            GlStateManager.disableTexture2D();
-            GlStateManager.disableLighting();
-            GlStateManager.enableBlend();
-            GlStateManager.disableDepth();
-            GlStateManager.color(1F, 0.05F, 0.05F, 1F);
-            GL11.glLineWidth(3F);
-            GL11.glBegin(GL11.GL_LINES);
-            for (int[] edge : edges) {
-                double[] a = corners[edge[0]], b = corners[edge[1]];
-                GL11.glVertex3d(a[0],a[1],a[2]); GL11.glVertex3d(b[0],b[1],b[2]);
+    @SubscribeEvent
+    public void blockHighlight(DrawBlockHighlightEvent event) {
+        if (!on[BLOCK] || event.target == null
+                || event.target.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return;
+        event.setCanceled(true);
+        BlockPos pos = event.target.getBlockPos();
+        Block block = MC.theWorld.getBlockState(pos).getBlock();
+        block.setBlockBoundsBasedOnState(MC.theWorld, pos);
+        Entity player = event.player;
+        float partial = event.partialTicks;
+        AxisAlignedBB box = block.getSelectedBoundingBox(MC.theWorld, pos)
+            .expand(0.003D, 0.003D, 0.003D).offset(
+                -(player.lastTickPosX + (player.posX - player.lastTickPosX) * partial),
+                -(player.lastTickPosY + (player.posY - player.lastTickPosY) * partial),
+                -(player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partial));
+        int c = rgb(BLOCK);
+        GlStateManager.pushMatrix();
+        GlStateManager.enableBlend();
+        GlStateManager.disableTexture2D();
+        GlStateManager.color((c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F, 1F);
+        GL11.glLineWidth(3F * SIZES[size[BLOCK]]);
+        double[] xs = {box.minX, box.maxX};
+        double[] ys = {box.minY, box.maxY};
+        double[] zs = {box.minZ, box.maxZ};
+        GL11.glBegin(GL11.GL_LINES);
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 2; j++) {
+                GL11.glVertex3d(xs[0], ys[i], zs[j]); GL11.glVertex3d(xs[1], ys[i], zs[j]);
+                GL11.glVertex3d(xs[i], ys[0], zs[j]); GL11.glVertex3d(xs[i], ys[1], zs[j]);
+                GL11.glVertex3d(xs[i], ys[j], zs[0]); GL11.glVertex3d(xs[i], ys[j], zs[1]);
             }
-            GL11.glEnd();
-            GL11.glLineWidth(1F);
+        }
+        GL11.glEnd();
+        GL11.glLineWidth(1F);
+        GlStateManager.color(1F, 1F, 1F, 1F);
+        GlStateManager.enableTexture2D();
+        GlStateManager.disableBlend();
+        GlStateManager.popMatrix();
+    }
+
+    @SubscribeEvent
+    public void renderWorld(RenderWorldLastEvent event) {
+        if (MC.thePlayer == null || MC.theWorld == null || !on[TNT]) return;
+        RenderManager renderManager = MC.getRenderManager();
+        float partial = event.partialTicks;
+        for (Object object : MC.theWorld.loadedEntityList) {
+            if (!(object instanceof EntityTNTPrimed)) continue;
+            EntityTNTPrimed tnt = (EntityTNTPrimed)object;
+            String label = String.format(Locale.US, "%.1fs", Math.max(0, tnt.fuse - partial) / 20F);
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(
+                tnt.lastTickPosX + (tnt.posX - tnt.lastTickPosX) * partial - renderManager.viewerPosX,
+                tnt.lastTickPosY + (tnt.posY - tnt.lastTickPosY) * partial - renderManager.viewerPosY + 1.5D,
+                tnt.lastTickPosZ + (tnt.posZ - tnt.lastTickPosZ) * partial - renderManager.viewerPosZ);
+            GlStateManager.rotate(-renderManager.playerViewY, 0F, 1F, 0F);
+            GlStateManager.rotate(renderManager.playerViewX, 1F, 0F, 0F);
+            float scale = 0.03F * SIZES[size[TNT]];
+            GlStateManager.scale(-scale, -scale, scale);
+            GlStateManager.disableLighting();
+            GlStateManager.disableDepth();
+            MC.fontRendererObj.drawString(label, -MC.fontRendererObj.getStringWidth(label) / 2, 0, 0xFFFFFFFF, true);
             GlStateManager.enableDepth();
-            GlStateManager.disableBlend();
             GlStateManager.enableLighting();
-            GlStateManager.enableTexture2D();
-            GlStateManager.color(1F,1F,1F,1F);
             GlStateManager.popMatrix();
         }
     }
@@ -484,107 +810,979 @@ public class AveorClient {
     static String[] styles(int id) {
         if (id == CROSS) return new String[] {"Cross", "Dot", "Square"};
         if (id == HIT) return new String[] {"X", "Plus", "Square"};
-        return new String[] {"Shadow", "Plain", "Boxed"};
+        return new String[] {"Default", "Compact", "Boxed"};
     }
 
-    class AveorMainMenu extends GuiScreen {
+    /**
+     * Player-model layer for Aveor cosmetics. Layers are attached once to the
+     * vanilla Steve/Alex renderers and animate from entity tick time, so they
+     * do not allocate models or particles every frame.
+     */
+    private class AveorCosmeticLayer implements LayerRenderer<AbstractClientPlayer> {
+        private final ModelPlayer model;
+
+        AveorCosmeticLayer(RenderPlayer renderer) {
+            this.model = renderer.getMainModel();
+        }
+
+        private void applyCosmeticScale(int id) {
+            float cosmeticScale = SIZES[size[id]];
+            GlStateManager.scale(cosmeticScale, cosmeticScale, cosmeticScale);
+        }
+
+        @Override
+        public void doRenderLayer(AbstractClientPlayer player, float limbSwing,
+                float limbSwingAmount, float partialTicks, float ageInTicks,
+                float netHeadYaw, float headPitch, float scale) {
+            // These are personal cosmetics: render them on the local player's model only.
+            if (player != MC.thePlayer || player.isInvisible() || !anyCosmeticEnabled()) return;
+
+            float time = player.ticksExisted + partialTicks;
+            float movement = Math.min(1F, (float)Math.sqrt(
+                player.motionX * player.motionX + player.motionZ * player.motionZ) * 5F);
+            float walk = (float)Math.sin(limbSwing * 0.65F) * limbSwingAmount;
+            float bob = (float)Math.sin(time * 0.11F) * 0.025F;
+
+            GlStateManager.pushMatrix();
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GlStateManager.disableTexture2D();
+            GlStateManager.disableLighting();
+            GlStateManager.disableCull();
+            GlStateManager.depthMask(true);
+            GlStateManager.color(1F, 1F, 1F, 1F);
+
+            if (on[CHEST]) {
+                GlStateManager.pushMatrix();
+                model.bipedBody.postRender(scale);
+                applyCosmeticScale(CHEST);
+                renderDiamondChestplate(time);
+                GlStateManager.popMatrix();
+            }
+
+            if (on[CAPE1] || on[CAPE2] || on[PURPLE_CAPE]) {
+                int capeId = on[PURPLE_CAPE] ? PURPLE_CAPE : (on[CAPE2] ? CAPE2 : CAPE1);
+                GlStateManager.pushMatrix();
+                model.bipedBody.postRender(scale);
+                GlStateManager.translate(0F, -0.01F, 0.135F);
+                applyCosmeticScale(capeId);
+                renderCape(capeId, time, movement, walk);
+                GlStateManager.popMatrix();
+            }
+
+            if (on[WINGS]) {
+                GlStateManager.pushMatrix();
+                model.bipedBody.postRender(scale);
+                GlStateManager.translate(0F, 0.12F, 0.145F);
+                applyCosmeticScale(WINGS);
+                renderWings(time, movement, walk);
+                GlStateManager.popMatrix();
+            }
+
+            if (on[CUBE]) {
+                GlStateManager.pushMatrix();
+                model.bipedBody.postRender(scale);
+                GlStateManager.translate(0.48F, 0.12F + bob, 0.02F);
+                applyCosmeticScale(CUBE);
+                renderPet(true, time, movement);
+                GlStateManager.popMatrix();
+            }
+            if (on[CHICK]) {
+                GlStateManager.pushMatrix();
+                model.bipedBody.postRender(scale);
+                GlStateManager.translate(-0.48F, 0.12F + bob, 0.02F);
+                applyCosmeticScale(CHICK);
+                renderPet(false, time + 17F, movement);
+                GlStateManager.popMatrix();
+            }
+
+            if (on[CHINA] || on[HALO] || on[CROWN] || on[HORNS] || on[BUNNY]) {
+                GlStateManager.pushMatrix();
+                model.bipedHead.postRender(scale);
+                if (on[CHINA]) {
+                    GlStateManager.pushMatrix(); applyCosmeticScale(CHINA); renderChinaHat(time); GlStateManager.popMatrix();
+                }
+                if (on[HALO]) {
+                    GlStateManager.pushMatrix(); applyCosmeticScale(HALO); renderHalo(time); GlStateManager.popMatrix();
+                }
+                if (on[CROWN]) {
+                    GlStateManager.pushMatrix(); applyCosmeticScale(CROWN); renderCrown(time); GlStateManager.popMatrix();
+                }
+                if (on[HORNS]) {
+                    GlStateManager.pushMatrix(); applyCosmeticScale(HORNS); renderDemonHorns(time); GlStateManager.popMatrix();
+                }
+                if (on[BUNNY]) {
+                    GlStateManager.pushMatrix(); applyCosmeticScale(BUNNY); renderBunnyEars(time); GlStateManager.popMatrix();
+                }
+                GlStateManager.popMatrix();
+            }
+
+            // Orbiting stars attach to the torso/waist rather than the head.
+            if (on[STARS]) {
+                GlStateManager.pushMatrix();
+                model.bipedBody.postRender(scale);
+                GlStateManager.translate(0F, 0.27F, 0.105F);
+                applyCosmeticScale(STARS);
+                renderOrbitingStars(time);
+                GlStateManager.popMatrix();
+            }
+
+            GlStateManager.enableCull();
+            GlStateManager.enableTexture2D();
+            GlStateManager.enableLighting();
+            GlStateManager.disableBlend();
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            GlStateManager.popMatrix();
+        }
+
+        @Override
+        public boolean shouldCombineTextures() {
+            return false;
+        }
+
+        private boolean anyCosmeticEnabled() {
+            for (int id : COSMETIC_IDS) if (on[id]) return true;
+            return false;
+        }
+
+        private int configuredColor(int id) {
+            int selected = color[id];
+            if (selected >= 0 && selected < COLORS.length) return COLORS[selected] & 0xFFFFFF;
+            if (selected == 10) return 0x9B5CFF;
+            float hue = (System.currentTimeMillis() % 7000L) / 7000F;
+            return java.awt.Color.HSBtoRGB(hue, 0.82F, 1F) & 0xFFFFFF;
+        }
+
+        private void glColor(int rgb, float alpha) {
+            GlStateManager.color(((rgb >> 16) & 255) / 255F,
+                ((rgb >> 8) & 255) / 255F, (rgb & 255) / 255F, alpha);
+        }
+
+        private int shade(int rgb, float factor) {
+            int r = Math.min(255, (int)(((rgb >> 16) & 255) * factor));
+            int g = Math.min(255, (int)(((rgb >> 8) & 255) * factor));
+            int b = Math.min(255, (int)((rgb & 255) * factor));
+            return (r << 16) | (g << 8) | b;
+        }
+
+        private void vertex(float x, float y, float z) {
+            GL11.glVertex3f(x, y, z);
+        }
+
+        private void vertex(double x, double y, double z) {
+            GL11.glVertex3d(x, y, z);
+        }
+
+        private void quad(float[] a, float[] b, float[] c, float[] d, int rgb, float alpha) {
+            glColor(rgb, alpha);
+            GL11.glBegin(GL11.GL_QUADS);
+            vertex(a[0], a[1], a[2]); vertex(b[0], b[1], b[2]);
+            vertex(c[0], c[1], c[2]); vertex(d[0], d[1], d[2]);
+            GL11.glEnd();
+        }
+
+        private void drawBox(float x1, float y1, float z1, float x2, float y2, float z2, int rgb) {
+            int dark = shade(rgb, 0.62F);
+            int light = shade(rgb, 1.22F);
+            // Front / back / left / right / top / bottom faces with subtle face shading.
+            glColor(rgb, 1F); GL11.glBegin(GL11.GL_QUADS);
+            vertex(x1,y1,z1); vertex(x2,y1,z1); vertex(x2,y2,z1); vertex(x1,y2,z1);
+            vertex(x2,y1,z2); vertex(x1,y1,z2); vertex(x1,y2,z2); vertex(x2,y2,z2);
+            glColor(dark, 1F);
+            vertex(x1,y1,z2); vertex(x1,y1,z1); vertex(x1,y2,z1); vertex(x1,y2,z2);
+            vertex(x2,y1,z1); vertex(x2,y1,z2); vertex(x2,y2,z2); vertex(x2,y2,z1);
+            glColor(light, 1F);
+            vertex(x1,y1,z2); vertex(x2,y1,z2); vertex(x2,y1,z1); vertex(x1,y1,z1);
+            glColor(dark, 1F);
+            vertex(x1,y2,z1); vertex(x2,y2,z1); vertex(x2,y2,z2); vertex(x1,y2,z2);
+            GL11.glEnd();
+        }
+
+        private void renderDiamondChestplate(float time) {
+            int cyan = configuredColor(CHEST);
+            int highlight = shade(cyan, 1.35F);
+            int dark = shade(cyan, 0.52F);
+            // Front breastplate and raised shoulder guards, fitted over the player torso.
+            drawBox(-0.205F, 0.08F, -0.153F, 0.205F, 0.69F, -0.118F, cyan);
+            drawBox(-0.265F, 0.045F, -0.145F, -0.175F, 0.245F, 0.015F, highlight);
+            drawBox(0.175F, 0.045F, -0.145F, 0.265F, 0.245F, 0.015F, highlight);
+            drawBox(-0.14F, 0.17F, -0.173F, 0.14F, 0.20F, -0.151F, highlight);
+            drawBox(-0.13F, 0.52F, -0.174F, 0.13F, 0.555F, -0.151F, dark);
+            // Animated center gem glint.
+            float glint = 0.55F + 0.35F * (float)Math.sin(time * 0.12F);
+            glColor(0xE8FFFF, glint);
+            GL11.glBegin(GL11.GL_QUADS);
+            vertex(0F,0.30F,-0.181F); vertex(0.055F,0.36F,-0.181F);
+            vertex(0F,0.42F,-0.181F); vertex(-0.055F,0.36F,-0.181F);
+            GL11.glEnd();
+        }
+
+        private void renderCape(int id, float time, float movement, float walk) {
+            int base = configuredColor(id);
+            int accent = id == CAPE1 ? 0xFFFF8A36 : (id == CAPE2 ? 0xFFA9D9FF : 0xFFDCC2FF);
+            int deep = shade(base, 0.48F);
+            final int segments = 12;
+            float[] sway = new float[segments + 1];
+            for (int i = 0; i <= segments; i++) {
+                float wave = (float)Math.sin(time * 0.085F + i * 0.34F);
+                float walking = walk * 0.009F * i;
+                sway[i] = wave * (0.010F + movement * 0.042F) + walking;
+            }
+            // Dark underlayer gives the cape a crisp silhouette and depth.
+            quad(new float[]{-0.265F,0.045F,0.008F}, new float[]{0.265F,0.045F,0.008F},
+                 new float[]{0.265F,1.325F,0.015F}, new float[]{-0.265F,1.325F,0.015F}, deep, 0.98F);
+            for (int i = 0; i < segments; i++) {
+                float y0 = 0.05F + i * 0.105F;
+                float y1 = y0 + 0.108F;
+                float z0 = 0.017F + sway[i];
+                float z1 = 0.017F + sway[i + 1];
+                int band = (i % 3 == 0) ? shade(base, 1.12F) : base;
+                quad(new float[]{-0.25F,y0,z0}, new float[]{0.25F,y0,z0},
+                     new float[]{0.25F,y1,z1}, new float[]{-0.25F,y1,z1}, band, 1F);
+                // Narrow animated lower hem; purple set gets a cool luminous edge.
+                int hem = id == PURPLE_CAPE ? 0xFFBFA0FF : accent;
+                float hemY = y1 - 0.018F + (float)Math.sin(time * 0.12F + i) * 0.004F;
+                quad(new float[]{-0.25F,hemY,z1+0.006F}, new float[]{0.25F,hemY,z1+0.006F},
+                     new float[]{0.25F,y1+0.012F,z1+0.007F}, new float[]{-0.25F,y1+0.012F,z1+0.007F}, hem, 0.92F);
+                if (id == CAPE1) {
+                    float flame = 0.025F + 0.026F * (float)Math.sin(time * 0.16F + i * 0.7F);
+                    quad(new float[]{-0.25F,y1-0.065F,z1+0.012F}, new float[]{0.25F,y1-0.065F,z1+0.012F},
+                         new float[]{0.25F,y1+flame,z1+0.015F}, new float[]{-0.25F,y1+flame,z1+0.015F}, accent, 0.9F);
+                }
+            }
+            if (id == PURPLE_CAPE) renderAstralCapeTexture(sway);
+
+            // Tailored piping and a signature vertical strip.
+            glColor(id == PURPLE_CAPE ? 0xE8C7FF : accent, 0.96F);
+            GL11.glLineWidth(2F);
+            for (int side = -1; side <= 1; side += 2) {
+                GL11.glBegin(GL11.GL_LINE_STRIP);
+                for (int i = 0; i <= segments; i++) {
+                    float y = 0.05F + i * 0.105F;
+                    vertex(side * 0.25F, y, 0.028F + sway[i]);
+                }
+                GL11.glEnd();
+            }
+            GL11.glBegin(GL11.GL_LINE_STRIP);
+            for (int i = 0; i <= segments; i++) {
+                float y = 0.10F + i * 0.092F;
+                vertex(0F, y, 0.030F + sway[Math.min(segments, i)]);
+            }
+            GL11.glEnd();
+            GL11.glLineWidth(1F);
+
+            if (id == CAPE2 || id == PURPLE_CAPE) {
+                for (int i = 0; i < 7; i++) {
+                    float sx = (i % 2 == 0 ? -0.13F : 0.13F);
+                    float sy = 0.16F + i * 0.15F;
+                    float z = 0.035F + sway[Math.min(segments, i + 1)];
+                    drawStar(sx, sy, z, id == PURPLE_CAPE ? 0.027F : 0.023F,
+                        id == PURPLE_CAPE ? 0xF4E4FF : accent, 0.95F);
+                }
+            }
+        }
+
+        private void renderAstralCapeTexture(float[] sway) {
+            MC.getTextureManager().bindTexture(ASTRAL_CAPE_TEXTURE);
+            GlStateManager.enableTexture2D();
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            final int rows = 12;
+            final int columns = 4;
+            for (int row = 0; row < rows; row++) {
+                float v0 = row / (float)rows;
+                float v1 = (row + 1) / (float)rows;
+                float y0 = 0.05F + row * 0.105F;
+                float y1 = y0 + 0.105F;
+                float z0 = 0.045F + sway[row];
+                float z1 = 0.045F + sway[row + 1];
+                for (int col = 0; col < columns; col++) {
+                    float u0 = col / (float)columns;
+                    float u1 = (col + 1) / (float)columns;
+                    float x0 = -0.25F + col * (0.50F / columns);
+                    float x1 = x0 + (0.50F / columns);
+                    GL11.glBegin(GL11.GL_QUADS);
+                    GL11.glTexCoord2f(u0, v0); vertex(x0, y0, z0);
+                    GL11.glTexCoord2f(u1, v0); vertex(x1, y0, z0);
+                    GL11.glTexCoord2f(u1, v1); vertex(x1, y1, z1);
+                    GL11.glTexCoord2f(u0, v1); vertex(x0, y1, z1);
+                    GL11.glEnd();
+                }
+            }
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            GlStateManager.disableTexture2D();
+        }
+
+        private void renderWings(float time, float movement, float walk) {
+            float flap = (float)Math.sin(time * 0.105F + walk * 1.2F) * (8F + movement * 12F);
+            int main = configuredColor(WINGS);
+            int edge = shade(main, 1.38F);
+            int shadow = shade(main, 0.48F);
+            for (int side = -1; side <= 1; side += 2) {
+                GlStateManager.pushMatrix();
+                GlStateManager.rotate(side * (7F + flap), 0F, 0F, 1F);
+                GlStateManager.translate(side * 0.055F, 0.015F, 0F);
+
+                // Broad upper wing membrane, behind individual feathers.
+                quad(new float[]{side*0.045F,0.02F,-0.008F},
+                     new float[]{side*0.57F,-0.055F,0.008F},
+                     new float[]{side*0.61F,-0.34F,0.006F},
+                     new float[]{side*0.06F,-0.31F,-0.006F}, shadow, 0.88F);
+
+                // Long outer flight feathers.
+                for (int feather = 0; feather < 8; feather++) {
+                    float t = feather / 7F;
+                    float sx = side * (0.10F + t * 0.29F);
+                    float ex = side * (0.24F + t * 0.37F);
+                    float sy = -0.075F - t * 0.095F;
+                    float ey = -0.24F - t * 0.22F;
+                    float tip = (float)Math.sin(time * 0.09F + feather * 0.5F) * 0.008F;
+                    int featherColor = (feather % 3 == 0) ? edge : main;
+                    quad(new float[]{sx,sy,0.025F},
+                         new float[]{ex,sy-0.035F,0.030F},
+                         new float[]{ex+side*0.025F,ey+tip,0.032F},
+                         new float[]{sx-side*0.020F,ey+0.065F+tip,0.027F},
+                         featherColor, 0.98F);
+                    // Feather shaft highlight.
+                    glColor(shade(featherColor,1.25F),0.78F);
+                    GL11.glBegin(GL11.GL_LINE_STRIP);
+                    vertex(sx,sy,0.036F);
+                    vertex((sx+ex)*0.5F, (sy+ey)*0.5F,0.039F);
+                    vertex(ex+side*0.025F,ey+tip,0.036F);
+                    GL11.glEnd();
+                }
+
+                // Short inner down-feathers create a layered angel-wing silhouette.
+                for (int feather = 0; feather < 5; feather++) {
+                    float sx = side * (0.08F + feather * 0.045F);
+                    float ex = side * (0.18F + feather * 0.052F);
+                    float sy = -0.10F - feather * 0.035F;
+                    float ey = -0.29F - feather * 0.026F;
+                    quad(new float[]{sx,sy,0.043F}, new float[]{ex,sy-0.02F,0.046F},
+                         new float[]{ex+side*0.018F,ey,0.044F},
+                         new float[]{sx-side*0.012F,ey+0.035F,0.042F},
+                         feather % 2 == 0 ? 0xFFD8C1FF : edge, 0.98F);
+                }
+
+                // Bright leading edge and tip glints.
+                glColor(edge,0.98F);
+                GL11.glLineWidth(2F);
+                GL11.glBegin(GL11.GL_LINE_STRIP);
+                vertex(side*0.045F,0.02F,0.05F);
+                vertex(side*0.28F,-0.015F,0.05F);
+                vertex(side*0.57F,-0.055F,0.05F);
+                vertex(side*0.61F,-0.34F,0.05F);
+                GL11.glEnd();
+                GL11.glLineWidth(1F);
+                drawStar(side*0.58F,-0.34F,0.056F,0.035F,0xFFF0E4FF,0.92F);
+                GlStateManager.popMatrix();
+            }
+            renderAstralWingTexture(time, movement);
+        }
+
+        private void renderAstralWingTexture(float time, float movement) {
+            MC.getTextureManager().bindTexture(ASTRAL_WINGS_TEXTURE);
+            GlStateManager.enableTexture2D();
+            GlStateManager.color(1F, 1F, 1F, 0.98F);
+            for (int side = -1; side <= 1; side += 2) {
+                GlStateManager.pushMatrix();
+                GlStateManager.rotate(side * (7F + (float)Math.sin(time * 0.105F) * (8F + movement * 8F)), 0F, 0F, 1F);
+                GlStateManager.scale(side, 1F, 1F);
+                GL11.glBegin(GL11.GL_QUADS);
+                GL11.glTexCoord2f(0F, 0F); vertex(0.015F, 0.13F, 0.078F);
+                GL11.glTexCoord2f(1F, 0F); vertex(0.69F, 0.13F, 0.078F);
+                GL11.glTexCoord2f(1F, 1F); vertex(0.69F, -0.48F, 0.078F);
+                GL11.glTexCoord2f(0F, 1F); vertex(0.015F, -0.48F, 0.078F);
+                GL11.glEnd();
+                GlStateManager.popMatrix();
+            }
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            GlStateManager.disableTexture2D();
+        }
+
+        private void renderPet(boolean cube, float time, float movement) {
+            float bob = (float)Math.sin(time * 0.12F) * 0.045F;
+            GlStateManager.translate(0F, bob, 0F);
+            GlStateManager.rotate((float)Math.sin(time * 0.045F) * 8F, 0F, 1F, 0F);
+            if (cube) {
+                int c = configuredColor(CUBE);
+                drawBox(-0.13F,-0.11F,-0.12F,0.13F,0.14F,0.12F,c);
+                drawBox(-0.095F,-0.045F,-0.137F,-0.055F,-0.005F,-0.125F,0x17121F);
+                drawBox(0.055F,-0.045F,-0.137F,0.095F,-0.005F,-0.125F,0x17121F);
+                drawBox(-0.045F,0.045F,-0.142F,0.045F,0.065F,-0.125F,0xEAFBFF);
+                drawBox(-0.17F,0.12F,-0.05F,0.17F,0.15F,0.05F,shade(c,1.3F));
+                glColor(0xDCCBFF, 0.95F);
+                drawRing(0.01F, 0F, 0F, 0.205F, 0.009F, shade(c,1.35F), 32);
+                GlStateManager.pushMatrix();
+                GlStateManager.rotate((float)(time * -2.2F), 0F, 0F, 1F);
+                drawRing(0.02F, 0F, 0F, 0.235F, 0.006F, 0xDCCBFF, 32);
+                GlStateManager.popMatrix();
+                drawStar(0F,0.205F,0F,0.035F,0xFFFFFF,0.96F);
+            } else {
+                drawSphere(0F,0.015F,0F,0.15F,0.16F,0.13F,0xF6C934,1F);
+                drawSphere(0F,-0.11F,-0.015F,0.105F,0.11F,0.10F,0xFFE36A,1F);
+                drawSphere(-0.043F,-0.12F,-0.105F,0.018F,0.021F,0.012F,0x18131A,1F);
+                drawSphere(0.043F,-0.12F,-0.105F,0.018F,0.021F,0.012F,0x18131A,1F);
+                drawCone(0F,-0.07F,-0.105F,0.035F,0.055F,0xFF8B25,7);
+                drawBox(-0.09F,0.14F,-0.035F,-0.02F,0.20F,0.035F,0xFFF0A1);
+                drawBox(0.02F,0.14F,-0.035F,0.09F,0.20F,0.035F,0xFFF0A1);
+            }
+        }
+
+        private void renderChinaHat(float time) {
+            int gold = configuredColor(CHINA);
+            drawRing(-0.505F, 0F, 0F, 0.30F, 0.035F, shade(gold,0.75F), 24);
+            drawCone(0F,-0.50F,0F,0.30F,0.34F,gold,24);
+            drawCone(0F,-0.78F,0F,0.012F,0.055F,shade(gold,1.35F),12);
+        }
+
+        private void renderHalo(float time) {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(0F, -0.64F + (float)Math.sin(time * 0.075F) * 0.014F, 0F);
+            GlStateManager.rotate((float)(time * 1.35F), 0F, 1F, 0F);
+            GlStateManager.rotate(9F, 1F, 0F, 0F);
+            int purple = configuredColor(HALO);
+            drawRing(0F,0F,0F,0.315F,0.026F,purple,64);
+            drawRing(0F,0F,0F,0.265F,0.009F,shade(purple,1.55F),64);
+            GlStateManager.pushMatrix();
+            GlStateManager.rotate((float)(-time * 2.0F), 0F, 0F, 1F);
+            drawRing(0F,0F,0F,0.355F,0.006F,0xE9D6FF,64);
+            for (int i = 0; i < 3; i++) {
+                float a = (float)(Math.PI * 2D * i / 3D);
+                drawStar((float)Math.cos(a)*0.355F,0F,(float)Math.sin(a)*0.355F,
+                    0.025F,0xFFFFFF,0.95F);
+            }
+            GlStateManager.popMatrix();
+            GlStateManager.popMatrix();
+        }
+
+        private void renderCrown(float time) {
+            int gold = configuredColor(CROWN);
+            drawBox(-0.29F,-0.535F,-0.23F,0.29F,-0.475F,0.23F,shade(gold,0.85F));
+            drawBox(-0.25F,-0.59F,-0.205F,0.25F,-0.535F,0.205F,gold);
+            drawBox(-0.25F,-0.58F,-0.218F,0.25F,-0.555F,-0.205F,shade(gold,1.35F));
+            for (int i = 0; i < 5; i++) {
+                float x = -0.22F + i * 0.11F;
+                float height = (i == 2 ? 0.21F : (i % 2 == 0 ? 0.16F : 0.13F));
+                drawPyramid(x,-0.58F,-0.02F,0.065F,height,shade(gold,1.15F));
+                drawSphere(x,-0.585F,-0.232F,0.018F,0.022F,0.012F,0xBFA0FF,0.98F);
+            }
+            float sparkle = 0.75F + 0.25F * (float)Math.sin(time * 0.18F);
+            drawSphere(0F,-0.62F,-0.245F,0.047F,0.047F,0.02F,0xE84B91,sparkle);
+            drawStar(0F,-0.79F,-0.015F,0.035F,0xF4E8FF,sparkle);
+        }
+
+        private void renderDemonHorns(float time) {
+            int horn = configuredColor(HORNS);
+            for (int side = -1; side <= 1; side += 2) {
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(side * 0.20F,-0.43F,0F);
+                GlStateManager.rotate(side * -23F,0F,0F,1F);
+                drawConeBetween(0F,0F,0F,side*0.11F,-0.34F,0.02F,0.085F,horn,12);
+                GlStateManager.popMatrix();
+            }
+        }
+
+        private void renderBunnyEars(float time) {
+            int white = configuredColor(BUNNY);
+            for (int side = -1; side <= 1; side += 2) {
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(side*0.145F,-0.43F,0F);
+                GlStateManager.rotate(side*(5F+(float)Math.sin(time*0.08F)*3F),0F,0F,1F);
+                drawBox(-0.055F,-0.43F,-0.045F,0.055F,0.02F,0.045F,white);
+                drawBox(-0.027F,-0.385F,-0.049F,0.027F,-0.035F,-0.045F,0xF09BC4);
+                GlStateManager.popMatrix();
+            }
+        }
+
+        private void renderOrbitingStars(float time) {
+            int star = configuredColor(STARS);
+            GlStateManager.pushMatrix();
+            GlStateManager.rotate((float)(time * 1.05F), 0F, 1F, 0F);
+            // Horizontal orbital belt around the lower torso.
+            drawRing(0F, 0F, 0F, 0.34F, 0.008F, shade(star, 1.35F), 48);
+            for (int i = 0; i < 4; i++) {
+                float angle = (float)(Math.PI * 2D * i / 4D);
+                float x = (float)Math.cos(angle) * 0.34F;
+                float z = (float)Math.sin(angle) * 0.20F;
+                float y = (float)Math.sin(time * 0.06F + i * 1.7F) * 0.065F;
+                float pulse = 0.78F + 0.22F * (float)Math.sin(time * 0.16F + i);
+                drawStar(x, y, z, 0.035F, i % 2 == 0 ? star : shade(star, 1.5F), pulse);
+            }
+            GlStateManager.popMatrix();
+        }
+
+        private void drawStar(float x, float y, float z, float radius, int rgb, float alpha) {
+            glColor(rgb,alpha);
+            GL11.glBegin(GL11.GL_TRIANGLES);
+            vertex(x,y-radius,z); vertex(x+radius*0.22F,y-radius*0.22F,z);
+            vertex(x+radius,y,z);
+            vertex(x+radius,y,z); vertex(x+radius*0.22F,y+radius*0.22F,z);
+            vertex(x,y+radius,z);
+            vertex(x,y+radius,z); vertex(x-radius*0.22F,y+radius*0.22F,z);
+            vertex(x-radius,y,z);
+            vertex(x-radius,y,z); vertex(x-radius*0.22F,y-radius*0.22F,z);
+            vertex(x,y-radius,z);
+            GL11.glEnd();
+        }
+
+        private void drawRing(float centerY, float centerX, float centerZ, float radius,
+                float thickness, int rgb, int slices) {
+            glColor(rgb,1F);
+            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+            for (int i = 0; i <= slices; i++) {
+                double a = Math.PI * 2D * i / slices;
+                float c = (float)Math.cos(a), sn = (float)Math.sin(a);
+                vertex(centerX+c*(radius+thickness),centerY,centerZ+sn*(radius+thickness));
+                vertex(centerX+c*(radius-thickness),centerY,centerZ+sn*(radius-thickness));
+            }
+            GL11.glEnd();
+        }
+
+        private void drawCone(float x, float baseY, float z, float radius,
+                float height, int rgb, int slices) {
+            drawConeBetween(x,baseY,z,x,baseY-height,z,radius,rgb,slices);
+        }
+
+        private void drawConeBetween(float x1,float y1,float z1,float x2,float y2,float z2,
+                float radius,int rgb,int slices) {
+            glColor(rgb,1F);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            vertex(x2,y2,z2);
+            for (int i=0;i<=slices;i++) {
+                double a=Math.PI*2D*i/slices;
+                vertex(x1+(float)Math.cos(a)*radius,y1,z1+(float)Math.sin(a)*radius);
+            }
+            GL11.glEnd();
+            glColor(shade(rgb,0.65F),1F);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            vertex(x1,y1,z1);
+            for (int i=0;i<=slices;i++) {
+                double a=Math.PI*2D*i/slices;
+                vertex(x1+(float)Math.cos(a)*radius,y1,z1+(float)Math.sin(a)*radius);
+            }
+            GL11.glEnd();
+        }
+
+        private void drawPyramid(float x,float baseY,float z,float radius,float height,int rgb) {
+            glColor(rgb,1F);
+            GL11.glBegin(GL11.GL_TRIANGLES);
+            for (int i=0;i<4;i++) {
+                double a=Math.PI*2D*i/4D, b=Math.PI*2D*(i+1)/4D;
+                vertex(x+(float)Math.cos(a)*radius,baseY,z+(float)Math.sin(a)*radius);
+                vertex(x+(float)Math.cos(b)*radius,baseY,z+(float)Math.sin(b)*radius);
+                vertex(x,baseY-height,z);
+            }
+            GL11.glEnd();
+        }
+
+        private void drawSphere(float x,float y,float z,float rx,float ry,float rz,int rgb,float alpha) {
+            glColor(rgb,alpha);
+            int stacks=8, slices=12;
+            for (int i=0;i<stacks;i++) {
+                double lat0=-Math.PI/2D+Math.PI*i/stacks;
+                double lat1=-Math.PI/2D+Math.PI*(i+1)/stacks;
+                GL11.glBegin(GL11.GL_QUAD_STRIP);
+                for (int j=0;j<=slices;j++) {
+                    double lon=Math.PI*2D*j/slices;
+                    vertex(x+rx*Math.cos(lat0)*Math.cos(lon),y+ry*Math.sin(lat0),z+rz*Math.cos(lat0)*Math.sin(lon));
+                    vertex(x+rx*Math.cos(lat1)*Math.cos(lon),y+ry*Math.sin(lat1),z+rz*Math.cos(lat1)*Math.sin(lon));
+                }
+                GL11.glEnd();
+            }
+        }
+    }
+
+    private class AveorMainMenu extends GuiScreen {
         @Override public void initGui() {
             buttonList.clear();
-            int cx = width / 2, y = height / 2 - 12;
-            buttonList.add(new GuiButton(0, cx - 100, y, 200, 20, "Singleplayer"));
-            buttonList.add(new GuiButton(1, cx - 100, y + 25, 200, 20, "Multiplayer"));
-            buttonList.add(new GuiButton(2, cx - 100, y + 50, 98, 20, "Options"));
-            buttonList.add(new GuiButton(3, cx + 2, y + 50, 98, 20, "Quit"));
+            int center = width / 2;
+            int y = height / 2 - 12;
+            buttonList.add(new GuiButton(0, center - 100, y, 200, 20, "Singleplayer"));
+            buttonList.add(new GuiButton(1, center - 100, y + 25, 200, 20, "Multiplayer"));
+            buttonList.add(new GuiButton(2, center - 100, y + 50, 98, 20, "Options"));
+            buttonList.add(new GuiButton(3, center + 2, y + 50, 98, 20, "Quit"));
         }
-        @Override protected void actionPerformed(GuiButton b) throws IOException {
-            if (b.id == 0) mc.displayGuiScreen(new GuiSelectWorld(this));
-            if (b.id == 1) mc.displayGuiScreen(new GuiMultiplayer(this));
-            if (b.id == 2) mc.displayGuiScreen(new GuiOptions(this, mc.gameSettings));
-            if (b.id == 3) mc.shutdown();
+
+        @Override protected void actionPerformed(GuiButton button) throws IOException {
+            if (button.id == 0) MC.displayGuiScreen(new GuiSelectWorld(this));
+            if (button.id == 1) MC.displayGuiScreen(new GuiMultiplayer(this));
+            if (button.id == 2) MC.displayGuiScreen(new GuiOptions(this, MC.gameSettings));
+            if (button.id == 3) MC.shutdown();
         }
+
         @Override public void drawScreen(int mx, int my, float partial) {
-            // Custom illustrated night-sky / mountain backdrop, drawn without external assets.
             drawGradientRect(0, 0, width, height, 0xFF100B24, 0xFF24113B);
             for (int i = 0; i < 90; i++) {
-                int sx = (i * 127 + 31) % Math.max(1, width), sy = (i * 71 + 17) % Math.max(1, height / 2 + 30);
+                int sx = (i * 127 + 31) % Math.max(1, width);
+                int sy = (i * 71 + 17) % Math.max(1, height / 2 + 30);
                 drawRect(sx, sy, sx + (i % 7 == 0 ? 2 : 1), sy + (i % 7 == 0 ? 2 : 1), 0xFFDDD2FF);
             }
             drawRect(0, height - 90, width, height, 0xFF100D20);
-            drawMountain(width / 2, height - 150, width + 80, height, 0xFF171329);
-            drawMountain(width / 4, height - 95, width * 3 / 4, height, 0xFF0D0B19);
             drawCenteredString(fontRendererObj, "§lAVEOR CLIENT", width / 2, height / 2 - 92, 0xFFB98BFF);
-            drawCenteredString(fontRendererObj, "1.8.9  •  CLIENT", width / 2, height / 2 - 76, 0xFFD7C7F5);
+            drawCenteredString(fontRendererObj, "1.8.9  •  ASTRAL EDITION", width / 2, height / 2 - 76, 0xFFD7C7F5);
             super.drawScreen(mx, my, partial);
         }
-        private void drawMountain(int x1, int y1, int x2, int y2, int color) {
-            GL11.glDisable(GL11.GL_TEXTURE_2D); GL11.glColor4f(((color >> 16) & 255)/255F, ((color >> 8) & 255)/255F, (color & 255)/255F, 1F);
-            GL11.glBegin(GL11.GL_TRIANGLES); GL11.glVertex2f(x1, y1); GL11.glVertex2f(x1 - (x2-x1)/2F, y2); GL11.glVertex2f(x2, y2); GL11.glEnd();
-            GL11.glEnable(GL11.GL_TEXTURE_2D); GlStateManager.color(1F,1F,1F,1F);
-        }
+
         @Override public boolean doesGuiPauseGame() { return true; }
     }
 
-        class Menu extends GuiScreen {
-        private final boolean cosmetics;
-        private static final int PURPLE = 0xFF9B5CF6, PANEL = 0xE9161420, CARD = 0xFF242131;
-        private static final int TILE_W = 178, TILE_H = 34, GAP = 7;
-        private int scroll;
-        Menu() { this(false); }
-        Menu(boolean cosmetics) { this.cosmetics = cosmetics; }
+    private class Menu extends GuiScreen {
+        private static final int ACCENT = 0xFF2B7FFF;
+        private static final int PAGE = 0xF011141B;
+        private static final int CARD = 0xFF181A20;
+        private static final int BORDER = 0xFF2A2E38;
+        private static final int MUTED = 0xFF9299A7;
+        private final ResourceLocation MODULE_ICONS =
+            new ResourceLocation(MODID, "textures/gui/module_icons.png");
 
-        @Override public void initGui() { buttonList.clear(); scroll = Math.max(0, scroll); }
-        private int[] ids() { return cosmetics ? COSMETIC_IDS : MOD_IDS; }
-        private int columns() { return Math.max(1, Math.min(3, (width - 48) / (TILE_W + GAP))); }
-        private int left() { return (width - columns() * (TILE_W + GAP) + GAP) / 2; }
-        private int top() { return 48; }
-        private int tileX(int n) { return left() + n % columns() * (TILE_W + GAP); }
-        private int tileY(int n) { return top() + (n / columns() - scroll) * (TILE_H + GAP); }
+        private int activeTab;
+        private int scroll;
+        private GuiTextField searchField;
+        private float previewYaw;
+        private boolean draggingPreview;
+        private int lastPreviewMouseX;
+
+        Menu(boolean cosmetics) { this.activeTab = cosmetics ? 1 : 0; }
+
+        @Override public void initGui() {
+            buttonList.clear();
+            searchField = new GuiTextField(50, fontRendererObj, width - 218, 13, 198, 20);
+            searchField.setMaxStringLength(40);
+            searchField.setFocused(false);
+        }
+
+        private boolean cosmeticsTab() { return activeTab == 1; }
+        private int[] ids() { return cosmeticsTab() ? COSMETIC_IDS : MOD_IDS; }
+        private int bodyX() { return 76; }
+        private int bodyY() { return 78; }
+        private int bodyW() { return width - 92; }
+        private int previewW() { return 218; }
+        private int previewX() { return bodyX() + bodyW() - previewW(); }
+        private int gridW() { return cosmeticsTab() ? Math.max(190, bodyW() - previewW() - 14) : bodyW(); }
+        private int columns() {
+            int w = gridW();
+            if (cosmeticsTab()) return w >= 400 ? 2 : 1;
+            return w >= 640 ? 3 : (w >= 390 ? 2 : 1);
+        }
+        private int cardGap() { return 8; }
+        private int cardWidth() { return (gridW() - (columns() - 1) * cardGap()) / columns(); }
+        private int cardHeight() { return 58; }
+        private int cardX(int index) { return bodyX() + (index % columns()) * (cardWidth() + cardGap()); }
+        private int cardY(int index) { return bodyY() + ((index / columns()) - scroll) * (cardHeight() + cardGap()); }
+
+        private int[] visibleIds() {
+            String query = searchField == null ? "" : searchField.getText().toLowerCase(Locale.ROOT).trim();
+            int[] all = ids();
+            List<Integer> found = new ArrayList<Integer>();
+            for (int id : all) {
+                String name = NAMES[id].toLowerCase(Locale.ROOT);
+                String desc = description(id).toLowerCase(Locale.ROOT);
+                if (query.isEmpty() || name.contains(query) || desc.contains(query)) found.add(id);
+            }
+            int[] result = new int[found.size()];
+            for (int i = 0; i < found.size(); i++) result[i] = found.get(i);
+            return result;
+        }
+
+        private String description(int id) {
+            switch (id) {
+                case FPS: return "Reduce particle load";
+                case CPS: return "Live mouse clicks per second";
+                case XYZ: return "Player coordinates";
+                case NAME: return "Display your username";
+                case ARMOR: return "Equipment status overlay";
+                case SPRINT: return "Toggle sprint while moving";
+                case SNEAK: return "Toggle sneak";
+                case CROSS: return "Custom crosshair";
+                case BLOCK: return "Block selection outline";
+                case HIT: return "Combat hit marker";
+                case TNT: return "Primed TNT timer";
+                case RAIN: return "Client weather effect";
+                case SNOW: return "Ambient snow particles";
+                case BRIGHT: return "Increased gamma";
+                case ZOOM: return "Hold to zoom";
+                case PHYSICS: return "Item display physics";
+                case CHEST: return "Diamond chestplate cosmetic";
+                case CAPE1: return "Animated flame cape";
+                case CAPE2: return "Starry cape design";
+                case WINGS: return "Animated Astral wings";
+                case CUBE: return "Floating cube companion";
+                case CHICK: return "Floating chick companion";
+                case CHINA: return "Traditional cone hat";
+                case HALO: return "Floating luminous halo";
+                case CROWN: return "Jeweled royal crown";
+                case HORNS: return "Curved demon horns";
+                case BUNNY: return "Bunny ears";
+                case PURPLE_CAPE: return "Aveor signature cape";
+                case STARS: return "Orbiting star particles";
+                case KEYS: return "WASD and jump display";
+                case PING: return "Network latency";
+                case DIRECTION: return "Current facing direction";
+                case SPEED: return "Movement speed";
+                case BIOME: return "Current biome name";
+                case CLOCK: return "Local clock overlay";
+                case POTIONS: return "Potion icons and timers";
+                case REACH: return "Block reach display";
+                case COORD_CARD: return "Compact coordinates card";
+                case ARMOR_DURABILITY: return "Armor remaining durability";
+                case FIREBALL: return "Nearby fireball tracker";
+                case COMBO: return "Consecutive hit counter";
+                default: return "Aveor client module";
+            }
+        }
+
+        private void circle(float cx, float cy, float radius, int color) {
+            float a = ((color >>> 24) & 255) / 255F;
+            float r = ((color >>> 16) & 255) / 255F;
+            float g = ((color >>> 8) & 255) / 255F;
+            float b = (color & 255) / 255F;
+            GlStateManager.disableTexture2D();
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GL11.glColor4f(r, g, b, a);
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            GL11.glVertex2f(cx, cy);
+            for (int i = 0; i <= 20; i++) {
+                double angle = Math.PI * 2D * i / 20D;
+                GL11.glVertex2f(cx + (float)Math.cos(angle) * radius,
+                    cy + (float)Math.sin(angle) * radius);
+            }
+            GL11.glEnd();
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            GlStateManager.disableBlend();
+            GlStateManager.enableTexture2D();
+        }
+
+        private void roundedRect(int x, int y, int w, int h, int radius, int color) {
+            int r = Math.max(1, Math.min(radius, Math.min(w, h) / 2));
+            Gui.drawRect(x + r, y, x + w - r, y + h, color);
+            Gui.drawRect(x, y + r, x + w, y + h - r, color);
+            circle(x + r, y + r, r, color);
+            circle(x + w - r, y + r, r, color);
+            circle(x + r, y + h - r, r, color);
+            circle(x + w - r, y + h - r, r, color);
+        }
+
+        private void card(int x, int y, int w, int h, boolean hover) {
+            roundedRect(x, y, w, h, 7, BORDER);
+            roundedRect(x + 1, y + 1, w - 2, h - 2, 6,
+                hover ? 0xFF202631 : CARD);
+        }
+
+        private void drawIcon(int id, int x, int y) {
+            MC.getTextureManager().bindTexture(MODULE_ICONS);
+            GlStateManager.enableTexture2D();
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            int u = (id % 8) * 32;
+            int v = (id / 8) * 32;
+            Gui.drawModalRectWithCustomSizedTexture(x, y, u, v, 32, 32, 256F, 192F);
+            GlStateManager.color(1F, 1F, 1F, 1F);
+        }
+
+        private void drawToggle(int x, int y, boolean active) {
+            roundedRect(x, y, 34, 17, 9, active ? ACCENT : 0xFF3A3F4B);
+            circle(x + (active ? 25 : 9), y + 8.5F, 5.5F, 0xFFF5F7FA);
+        }
+
+        private void drawGear(int cx, int cy) {
+            circle(cx, cy, 7F, 0xFF778191);
+            circle(cx, cy, 2.5F, 0xFF181A20);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glLineWidth(2F);
+            GL11.glColor4f(0.47F, 0.51F, 0.58F, 1F);
+            GL11.glBegin(GL11.GL_LINES);
+            for (int i = 0; i < 8; i++) {
+                double a = Math.PI * i / 4D;
+                GL11.glVertex2d(cx + Math.cos(a) * 7, cy + Math.sin(a) * 7);
+                GL11.glVertex2d(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9);
+            }
+            GL11.glEnd();
+            GL11.glLineWidth(1F);
+            GL11.glColor4f(1F, 1F, 1F, 1F);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+        }
+
+        private void drawSidebar() {
+            roundedRect(8, 8, 54, height - 16, 10, 0xFF181A20);
+            roundedRect(17, 17, 36, 36, 10, ACCENT);
+            fontRendererObj.drawString("A", 30, 28, 0xFFFFFFFF, true);
+            String[] labels = {"M", "C", "H", "S"};
+            for (int i = 0; i < labels.length; i++) {
+                int y = 76 + i * 48;
+                boolean active = (i == 0 && activeTab == 0) || (i == 1 && activeTab == 1);
+                if (active) roundedRect(14, y - 7, 42, 38, 8, 0xFF293D5D);
+                drawCenteredString(fontRendererObj, labels[i], 35, y + 4,
+                    active ? 0xFF75AFFF : MUTED);
+            }
+            fontRendererObj.drawString("AVEOR", 19, height - 31, 0xFFBEC6D3, true);
+        }
+
+        private void drawNavTab(int x, int y, int w, String label, boolean active) {
+            if (active) roundedRect(x, y, w, 24, 6, 0xFF253B5A);
+            fontRendererObj.drawString(label, x + 10, y + 8,
+                active ? 0xFF8DBDFF : 0xFFB3BAC6, active);
+        }
+
+        private void drawCard(int id, int index, int mx, int my) {
+            int x = cardX(index), y = cardY(index), w = cardWidth(), h = cardHeight();
+            boolean hover = mx >= x && mx < x + w && my >= y && my < y + h;
+            card(x, y, w, h, hover);
+            drawIcon(id, x + 8, y + 13);
+            int textX = x + 47;
+            int reserved = 92;
+            fontRendererObj.drawString(NAMES[id], textX, y + 14,
+                0xFFF2F5FA, true);
+            fontRendererObj.drawString(description(id), textX, y + 31,
+                MUTED, false);
+            int toggleX = x + w - 65;
+            drawToggle(toggleX, y + 20, on[id]);
+            drawGear(x + w - 16, y + 28);
+        }
+
+        private void drawCosmeticPreview(int mx, int my) {
+            int x = previewX(), y = bodyY(), w = previewW(), h = height - bodyY() - 34;
+            card(x, y, w, h, mx >= x && mx <= x + w && my >= y && my <= y + h);
+            fontRendererObj.drawString("LIVE PREVIEW", x + 13, y + 12, 0xFFF1F5FB, true);
+            fontRendererObj.drawString("Drag to rotate", x + 13, y + 27, MUTED, false);
+            roundedRect(x + 10, y + 47, w - 20, Math.max(120, h - 124), 8, 0xFF202633);
+
+            if (MC.thePlayer != null) {
+                int baseX = x + w / 2;
+                int baseY = y + h - 76;
+                float virtualMouseX = baseX + previewYaw;
+                float virtualMouseY = baseY - 50F;
+                GlStateManager.color(1F, 1F, 1F, 1F);
+                GuiInventory.drawEntityOnScreen(baseX, baseY, 48,
+                    virtualMouseX, virtualMouseY, MC.thePlayer);
+            } else {
+                drawCenteredString(fontRendererObj, "Join a world to preview", x + w / 2,
+                    y + h / 2, 0xFFB9C2D0);
+            }
+
+            int listY = y + h - 57;
+            fontRendererObj.drawString("EQUIPPED", x + 13, listY, 0xFF8DBDFF, true);
+            String[] equipped = new String[6];
+            int count = 0;
+            int[] cosmetics = COSMETIC_IDS;
+            for (int id : cosmetics) {
+                if (on[id] && count < equipped.length) equipped[count++] = NAMES[id];
+            }
+            if (count == 0) {
+                fontRendererObj.drawString("No cosmetics equipped", x + 13, listY + 14, MUTED, false);
+            } else {
+                String line = "";
+                for (int i = 0; i < count; i++) {
+                    String next = (line.isEmpty() ? "" : "  •  ") + equipped[i];
+                    if (fontRendererObj.getStringWidth(line + next) > w - 24) {
+                        fontRendererObj.drawString(line, x + 13, listY + 14, 0xFFDFE5EE, false);
+                        line = equipped[i];
+                        listY += 10;
+                    } else line += next;
+                }
+                if (!line.isEmpty()) fontRendererObj.drawString(line, x + 13, listY + 14, 0xFFDFE5EE, false);
+            }
+        }
+
+        private void drawPageBackground() {
+            drawGradientRect(0, 0, width, height, 0xFF10141B, 0xFF111722);
+            roundedRect(8, 8, width - 16, height - 16, 10, PAGE);
+            drawSidebar();
+            fontRendererObj.drawString("AVEOR CLIENT", bodyX(), 15, 0xFFF4F7FC, true);
+            fontRendererObj.drawString("Minecraft 1.8.9  •  Personal client", bodyX(), 29, MUTED, false);
+            drawNavTab(bodyX(), 43, 67, "Mods", activeTab == 0);
+            drawNavTab(bodyX() + 73, 43, 92, "Cosmetics", activeTab == 1);
+            drawNavTab(bodyX() + 171, 43, 95, "HUD Editor", false);
+            drawNavTab(bodyX() + 272, 43, 78, "Settings", activeTab == 2);
+
+            roundedRect(width - 218, 12, 198, 21, 7, BORDER);
+            roundedRect(width - 217, 13, 196, 19, 6, 0xFF181A20);
+            searchField.drawTextBox();
+            if (searchField.getText().isEmpty() && !searchField.isFocused()) {
+                fontRendererObj.drawString("Search modules...", searchField.xPosition + 6,
+                    searchField.yPosition + 6, 0xFF7D8796, false);
+            }
+        }
 
         @Override public void drawScreen(int mx, int my, float partial) {
-            drawDefaultBackground();
-            drawRect(0, 0, width, height, 0x99080610);
-            int l = Math.max(12, left() - 12), r = Math.min(width - 12, left() + columns() * (TILE_W + GAP) - GAP + 12);
-            drawRect(l, 8, r, height - 8, PANEL);
-            drawCenteredString(fontRendererObj, cosmetics ? "§lAVEOR  /  COSMETICS" : "§lAVEOR CLIENT", width / 2, 17, 0xFFB98BFF);
-            drawCenteredString(fontRendererObj, cosmetics ? "13 CLIENT-SIDE COSMETICS  •  CLICK TO EQUIP" : "RIGHT SHIFT  •  MOD CONFIGURATION", width / 2, 31, 0xFFAAA3B8);
-            int count = ids().length;
-            for (int n = 0; n < count; n++) {
-                int id = ids()[n], x = tileX(n), y = tileY(n);
-                if (y < top() || y + TILE_H > height - 32) continue;
-                boolean hover = mx >= x && mx < x + TILE_W && my >= y && my < y + TILE_H;
-                drawRect(x, y, x + TILE_W, y + TILE_H, hover ? 0xFF39334C : CARD);
-                drawRect(x, y, x + 3, y + TILE_H, on[id] ? PURPLE : 0xFF55515F);
-                fontRendererObj.drawString(NAMES[id], x + 11, y + 7, 0xFFF1EEF8);
-                // Clickable purple/neutral state pill; gear affordance is always present.
-                int sx = x + TILE_W - 66;
-                drawRect(sx, y + 7, sx + 42, y + 27, on[id] ? PURPLE : 0xFF45414D);
-                drawCenteredString(fontRendererObj, on[id] ? "ON" : "OFF", sx + 21, y + 13, 0xFFFFFFFF);
-                drawRect(x + TILE_W - 20, y + 7, x + TILE_W - 5, y + 27, 0xFF373143);
-                drawCenteredString(fontRendererObj, "⚙", x + TILE_W - 12, y + 13, 0xFFD9C5FF);
+            drawPageBackground();
+            if (activeTab == 2) {
+                card(bodyX(), bodyY(), bodyW(), 170, false);
+                fontRendererObj.drawString("CLIENT SETTINGS", bodyX() + 16, bodyY() + 15, 0xFFF1F5FB, true);
+                fontRendererObj.drawString("Toggle Sprint: " + Keyboard.getKeyName(sprintKeyCode),
+                    bodyX() + 16, bodyY() + 42, 0xFFCAD2DE, false);
+                fontRendererObj.drawString("Zoom: " + Keyboard.getKeyName(zoomKeyCode),
+                    bodyX() + 16, bodyY() + 60, 0xFFCAD2DE, false);
+                fontRendererObj.drawString("FPS Boost: " + (fpsBoost ? "ON" : "OFF"),
+                    bodyX() + 16, bodyY() + 78, 0xFFCAD2DE, false);
+                fontRendererObj.drawString("Settings are saved in config/aveorclient.properties",
+                    bodyX() + 16, bodyY() + 108, MUTED, false);
+            } else {
+                fontRendererObj.drawString(activeTab == 0 ? "MODULES" : "COSMETICS",
+                    bodyX(), 72, 0xFFF1F5FB, true);
+                fontRendererObj.drawString(activeTab == 0 ? "Customize your client" : "Equip and preview your look",
+                    bodyX() + 70, 72, MUTED, false);
+                if (cosmeticsTab()) {
+                    roundedRect(previewX() + 4, 44, previewW() - 8, 22, 7, ACCENT);
+                    fontRendererObj.drawString("ASTRAL SET", previewX() + 19, 51, 0xFFFFFFFF, true);
+                }
+
+                int[] current = visibleIds();
+                int maxVisibleY = height - 24;
+                for (int i = 0; i < current.length; i++) {
+                    int y = cardY(i);
+                    if (y + cardHeight() < bodyY() || y > maxVisibleY) continue;
+                    drawCard(current[i], i, mx, my);
+                }
+                if (current.length == 0) {
+                    fontRendererObj.drawString("No matching entries", bodyX() + 12, bodyY() + 20, MUTED, false);
+                }
+                if (cosmeticsTab()) drawCosmeticPreview(mx, my);
             }
-            drawCenteredString(fontRendererObj, cosmetics ? "← Back to Mods" : "Move HUD  →", width / 2 - 72, height - 22, 0xFFD9C5FF);
-            if (!cosmetics) drawCenteredString(fontRendererObj, "Cosmetics  →", width / 2 + 72, height - 22, 0xFFD9C5FF);
             super.drawScreen(mx, my, partial);
         }
 
         @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
-            if (button == 0 && my >= height - 38) {
-                if (cosmetics) {
-                    if (mx < width / 2) mc.displayGuiScreen(new Menu(false));
-                } else if (mx < width / 2) {
-                    mc.displayGuiScreen(new HudEditor());
-                } else {
-                    mc.displayGuiScreen(new Menu(true));
+            searchField.mouseClicked(mx, my, button);
+            if (button == 0 && my >= 43 && my <= 67) {
+                if (mx >= bodyX() && mx < bodyX() + 70) { activeTab = 0; scroll = 0; }
+                else if (mx >= bodyX() + 73 && mx < bodyX() + 167) { activeTab = 1; scroll = 0; }
+                else if (mx >= bodyX() + 171 && mx < bodyX() + 266) {
+                    MC.displayGuiScreen(new HudEditor());
+                } else if (mx >= bodyX() + 272 && mx < bodyX() + 350) {
+                    activeTab = 2;
                 }
+                searchField.setText("");
                 return;
             }
-            if (button == 0) {
-                int count = ids().length;
-                for (int n = 0; n < count; n++) {
-                    int id = ids()[n], x = tileX(n), y = tileY(n);
-                    if (y < top() || y + TILE_H > height - 32 || mx < x || mx >= x + TILE_W || my < y || my >= y + TILE_H) continue;
-                    if (mx >= x + TILE_W - 25) mc.displayGuiScreen(new Options(id, cosmetics));
-                    else {
+            if (button == 0 && cosmeticsTab() && my >= 44 && my <= 66
+                    && mx >= previewX() + 4 && mx <= previewX() + previewW() - 4) {
+                applyAstralPreset();
+                return;
+            }
+            if (button == 0 && cosmeticsTab()) {
+                int px = previewX(), py = bodyY(), pw = previewW(), ph = height - bodyY() - 34;
+                if (mx >= px && mx <= px + pw && my >= py && my <= py + ph) {
+                    draggingPreview = true;
+                    lastPreviewMouseX = mx;
+                    return;
+                }
+            }
+            if (button == 0 && activeTab != 2) {
+                int[] current = visibleIds();
+                for (int i = 0; i < current.length; i++) {
+                    int id = current[i], x = cardX(i), y = cardY(i), w = cardWidth(), h = cardHeight();
+                    if (y < bodyY() || y + h > height - 20 || mx < x || mx >= x + w || my < y || my >= y + h) continue;
+                    if (mx >= x + w - 31) {
+                        MC.displayGuiScreen(new Options(id, cosmeticsTab()));
+                    } else if (mx >= x + w - 72) {
+                        on[id] = !on[id];
+                        if (on[id] && (id == CAPE1 || id == CAPE2 || id == PURPLE_CAPE)) {
+                            if (id != CAPE1) on[CAPE1] = false;
+                            if (id != CAPE2) on[CAPE2] = false;
+                            if (id != PURPLE_CAPE) on[PURPLE_CAPE] = false;
+                        }
+                        save();
+                    } else {
                         on[id] = !on[id];
                         if (on[id] && (id == CAPE1 || id == CAPE2 || id == PURPLE_CAPE)) {
                             if (id != CAPE1) on[CAPE1] = false;
@@ -598,173 +1796,252 @@ public class AveorClient {
             }
             super.mouseClicked(mx, my, button);
         }
+
+        @Override protected void keyTyped(char typedChar, int keyCode) throws IOException {
+            if (searchField.textboxKeyTyped(typedChar, keyCode)) { scroll = 0; return; }
+            if (keyCode == Keyboard.KEY_ESCAPE) { MC.displayGuiScreen(null); return; }
+            super.keyTyped(typedChar, keyCode);
+        }
+
+        @Override protected void mouseClickMove(int mx, int my, int button, long elapsed) {
+            if (draggingPreview && button == 0) {
+                previewYaw += (mx - lastPreviewMouseX) * 1.15F;
+                previewYaw = Math.max(-105F, Math.min(105F, previewYaw));
+                lastPreviewMouseX = mx;
+            }
+        }
+
+        @Override protected void mouseReleased(int mx, int my, int state) {
+            if (state == 0) draggingPreview = false;
+        }
+
         @Override public void handleMouseInput() throws IOException {
-            super.handleMouseInput(); int wheel = org.lwjgl.input.Mouse.getEventDWheel();
-            if (wheel != 0) scroll = Math.max(0, Math.min((ids().length + columns() - 1) / columns(), scroll + (wheel < 0 ? 1 : -1)));
+            super.handleMouseInput();
+            int wheel = Mouse.getEventDWheel();
+            if (wheel != 0 && activeTab != 2) {
+                int rows = (visibleIds().length + columns() - 1) / columns();
+                int visibleRows = Math.max(1, (height - bodyY() - 28) / (cardHeight() + cardGap()));
+                int maxScroll = Math.max(0, rows - visibleRows);
+                scroll = Math.max(0, Math.min(maxScroll, scroll + (wheel < 0 ? 1 : -1)));
+            }
+        }
+
+        @Override public void updateScreen() {
+            if (searchField != null) searchField.updateCursorCounter();
         }
         @Override public void onGuiClosed() { save(); }
         @Override public boolean doesGuiPauseGame() { return false; }
     }
 
-    class HudEditor extends GuiScreen {
-        private int dragging = -1, grabX, grabY, selected = -1;
-        private final int[] EDITABLE = {FPS,CPS,XYZ,SPRINT,SNEAK,NAME,ARMOR,KEYS,PING,DIRECTION,SPEED,BIOME,CLOCK,POTIONS,REACH,COORD_CARD,ARMOR_DURABILITY,FIREBALL,COMBO};
+    private class HudEditor extends GuiScreen {
+        private int dragging = -1;
+        private int grabX;
+        private int grabY;
+        private int selected = -1;
+        private final int[] editable = {FPS, CPS, XYZ, SPRINT, SNEAK, NAME, ARMOR,
+            KEYS, PING, DIRECTION, SPEED, BIOME, CLOCK, POTIONS, REACH,
+            COORD_CARD, ARMOR_DURABILITY, FIREBALL, COMBO};
+
+        private String preview(int id) {
+            switch (id) {
+                case FPS: return "FPS " + Minecraft.getDebugFPS();
+                case CPS: return "CPS 0 / 0";
+                case XYZ: return "X 100.0  Y 64.0  Z -20.0";
+                case NAME: return MC.getSession().getUsername();
+                case ARMOR: return "Armor Status";
+                case KEYS: return "W A S D";
+                case PING: return "Ping 42 ms";
+                case DIRECTION: return "Facing North";
+                case SPEED: return "Speed 0.00 m/s";
+                case BIOME: return "Biome Plains";
+                case CLOCK: return "12:00:00";
+                case POTIONS: return "Potion Effects";
+                case REACH: return "Reach 3.00";
+                case COORD_CARD: return "XYZ 100 / 64 / -20";
+                case ARMOR_DURABILITY: return "Armor Durability";
+                case FIREBALL: return "Fireball: none";
+                case COMBO: return "Combo 0";
+                case SPRINT: return "Sprinting";
+                default: return "Sneaking";
+            }
+        }
+
+        private int widgetWidth(int id) {
+            return Math.max(48, (int)(fontRendererObj.getStringWidth(preview(id)) * SIZES[size[id]]) + 12);
+        }
+
+        private int widgetHeight(int id) {
+            return Math.max(20, line(id) + 7);
+        }
+
+        private int clamp(int value, int min, int max) {
+            return Math.max(min, Math.min(max, value));
+        }
 
         @Override public void drawScreen(int mx, int my, float partial) {
             drawDefaultBackground();
             drawRect(0, 0, width, height, 0x99080610);
-            drawCenteredString(fontRendererObj, "MOVE HUD WIDGETS", width / 2, 14, 0xFFB98BFF);
-            drawCenteredString(fontRendererObj, "Click a widget to select • drag to move • ESC to save", width / 2, 28, 0xFFE2DDEC);
-            for (int id : EDITABLE) {
+            drawCenteredString(fontRendererObj, "MOVE HUD WIDGETS", width / 2, 12, 0xFFB98BFF);
+            drawCenteredString(fontRendererObj, "Click to select • drag to any edge • ESC to save", width / 2, 26, 0xFFE2DDEC);
+
+            for (int id : editable) {
                 if (!on[id] && !(id == SPRINT && sprinting) && !(id == SNEAK && sneaking)) continue;
-                String label = preview(id);
-                int x = clamp(hudX[id], 0, Math.max(0, width - 40));
-                int y = clamp(hudY[id], 42, Math.max(42, height - 48));
-                int ww = Math.max(48, (int)(fontRendererObj.getStringWidth(label) * SIZES[size[id]]) + 12);
-                int hh = Math.max(20, line(id) + 7);
+                int ww = widgetWidth(id);
+                int hh = widgetHeight(id);
+                int x = clamp(hudX[id], 0, Math.max(0, width - ww));
+                int y = clamp(hudY[id], 0, Math.max(0, height - hh));
+                hudX[id] = x;
+                hudY[id] = y;
                 drawRect(x, y, x + ww, y + hh, 0xD9221D30);
                 drawRect(x, y, x + 2, y + hh, 0xFF9B5CF6);
-                fontRendererObj.drawString(label, x + 6, y + 6, 0xFFFFFFFF, true);
-                if (id == selected) {
+                // Crisp editor preview: no fractional transform and no text shadow.
+                fontRendererObj.drawString(preview(id), x + 6, y + 6, 0xFFFFFFFF, false);
+                if (selected == id) {
                     drawRect(x, y, x + ww, y + 1, 0xFFE0C7FF);
                     drawRect(x, y + hh - 1, x + ww, y + hh, 0xFFE0C7FF);
                     drawRect(x, y, x + 1, y + hh, 0xFFE0C7FF);
                     drawRect(x + ww - 1, y, x + ww, y + hh, 0xFFE0C7FF);
                 }
             }
+
             if (selected >= 0) {
-                String sizeText = "SIZE  " + SIZES[size[selected]] + "x";
                 drawRect(width / 2 - 105, height - 34, width / 2 + 105, height - 8, 0xE9221D30);
                 drawRect(width / 2 - 91, height - 30, width / 2 - 65, height - 12, 0xFF49365F);
                 drawCenteredString(fontRendererObj, "-", width / 2 - 78, height - 26, 0xFFFFFFFF);
-                drawCenteredString(fontRendererObj, sizeText, width / 2, height - 26, 0xFFE8D9FF);
+                drawCenteredString(fontRendererObj, "SIZE " + SIZES[size[selected]] + "x", width / 2, height - 26, 0xFFE8D9FF);
                 drawRect(width / 2 + 65, height - 30, width / 2 + 91, height - 12, 0xFF49365F);
                 drawCenteredString(fontRendererObj, "+", width / 2 + 78, height - 26, 0xFFFFFFFF);
             } else {
-                drawCenteredString(fontRendererObj, "Select a HUD item to change its size", width / 2, height - 20, 0xFFD9C5FF);
+                drawCenteredString(fontRendererObj, "Select a visible widget to resize it", width / 2, height - 20, 0xFFD9C5FF);
             }
             super.drawScreen(mx, my, partial);
         }
-        private String preview(int id) {
-            if (id == FPS) return "FPS " + Minecraft.getDebugFPS();
-            if (id == CPS) return "CPS : 0 : 0";
-            if (id == XYZ) return mc.thePlayer == null ? "X: 0 Y: 0 Z: 0" : String.format("X: %.1f  Y: %.1f  Z: %.1f", mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ);
-            if (id == NAME) return mc.getSession().getUsername();
-            if (id == ARMOR) return "Armor Status";
-            if (id == KEYS) return "W A S D";
-            if (id == PING) return "Ping: 42 ms";
-            if (id == DIRECTION) return "Facing: North";
-            if (id == SPEED) return "Speed: 0.00 m/s";
-            if (id == BIOME) return "Biome: Plains";
-            if (id == CLOCK) return "12:00:00";
-            if (id == POTIONS) return "Potion Effects";
-            if (id == REACH) return "Reach: 0.00";
-            if (id == COORD_CARD) return "XYZ  0.0 / 0.0 / 0.0";
-            if (id == ARMOR_DURABILITY) return "Armor Durability";
-            if (id == FIREBALL) return "Fireball: 12.4m";
-            if (id == COMBO) return "Combo: 4";
-            if (id == SPRINT) return "[Sprinting]";
-            return "[Sneaking]";
-        }
-        private int clamp(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
+
         @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
             if (button == 0 && selected >= 0 && my >= height - 34 && my <= height - 8) {
                 if (mx >= width / 2 - 91 && mx <= width / 2 - 65) size[selected] = Math.max(0, size[selected] - 1);
                 if (mx >= width / 2 + 65 && mx <= width / 2 + 91) size[selected] = Math.min(SIZES.length - 1, size[selected] + 1);
-                save(); return;
+                save();
+                return;
             }
             if (button == 0) {
-                for (int id : EDITABLE) {
+                for (int id : editable) {
                     if (!on[id] && !(id == SPRINT && sprinting) && !(id == SNEAK && sneaking)) continue;
-                    String label = preview(id);
-                    int ww = Math.max(48, (int)(fontRendererObj.getStringWidth(label) * SIZES[size[id]]) + 12);
-                    int hh = Math.max(20, line(id) + 7);
-                    if (mx >= hudX[id] && mx <= hudX[id] + ww && my >= hudY[id] && my <= hudY[id] + hh) {
-                        selected = id; dragging = id; grabX = mx - hudX[id]; grabY = my - hudY[id]; return;
+                    int x = hudX[id];
+                    int y = hudY[id];
+                    int ww = widgetWidth(id);
+                    int hh = widgetHeight(id);
+                    if (mx >= x && mx <= x + ww && my >= y && my <= y + hh) {
+                        selected = id;
+                        dragging = id;
+                        grabX = mx - x;
+                        grabY = my - y;
+                        return;
                     }
                 }
             }
             super.mouseClicked(mx, my, button);
         }
+
         @Override protected void mouseClickMove(int mx, int my, int button, long elapsed) {
             if (dragging >= 0 && button == 0) {
-                hudX[dragging] = clamp(mx - grabX, 0, Math.max(0, width - 30));
-                hudY[dragging] = clamp(my - grabY, 42, Math.max(42, height - 48));
+                int ww = widgetWidth(dragging);
+                int hh = widgetHeight(dragging);
+                hudX[dragging] = clamp(mx - grabX, 0, Math.max(0, width - ww));
+                hudY[dragging] = clamp(my - grabY, 0, Math.max(0, height - hh));
             }
         }
-        @Override protected void mouseReleased(int mx, int my, int state) { if (state == 0) dragging = -1; }    
+
+        @Override protected void mouseReleased(int mx, int my, int state) {
+            if (state == 0) {
+                dragging = -1;
+                save();
+            }
+        }
+
         @Override public void onGuiClosed() { save(); }
         @Override public boolean doesGuiPauseGame() { return false; }
     }
 
-        class Options extends GuiScreen {
+    private class Options extends GuiScreen {
         private final int id;
         private final boolean cosmetics;
-        private boolean waitingForKey = false;
+        private boolean waitingForKey;
 
-        Options(int id, boolean cosmetics) { this.id = id; this.cosmetics = cosmetics; }
-
-        @Override
-        public void initGui() {
-            buttonList.clear();
-            buttonList.add(new GuiButton(0, width / 2 - 100, 50, "Color: " + COLOR_NAMES[color[id]]));
-            buttonList.add(new GuiButton(1, width / 2 - 100, 74, "Size / strength: " + SIZES[size[id]] + "x"));
-            buttonList.add(new GuiButton(2, width / 2 - 100, 98, "Style: " + styles(id)[style[id]]));
-            buttonList.add(new GuiButton(4, width / 2 - 100, 122, "Font: " + (font[id] == 0 ? "Vanilla" : "Aveor Font")));
-            buttonList.add(new GuiButton(5, width / 2 - 100, 146, "HUD Background: " + (background[id] ? "ON" : "OFF")));
-            if (id == SPRINT || id == ZOOM) buttonList.add(new GuiButton(6, width / 2 - 100, 170, "Keybind: " + Keyboard.getKeyName(id == SPRINT ? sprintKeyCode : zoomKeyCode)));
-            buttonList.add(new GuiButton(7, width / 2 - 100, 194, "FPS Boost: " + (fpsBoost ? "ON" : "OFF")));
-            buttonList.add(new GuiButton(3, width / 2 - 100, 222, "Done"));
+        Options(int id, boolean cosmetics) {
+            this.id = id;
+            this.cosmetics = cosmetics;
         }
 
-        @Override
-        protected void actionPerformed(GuiButton b) {
-            if (b.id == 0) color[id] = (color[id] + 1) % COLOR_NAMES.length;
-            if (b.id == 1) size[id] = (size[id] + 1) % SIZES.length;
-            if (b.id == 2) style[id] = (style[id] + 1) % 3;
-            if (b.id == 4) font[id] = (font[id] + 1) % FONT_NAMES.length;
-            if (b.id == 5) background[id] = !background[id];
-            if (b.id == 6 && (id == SPRINT || id == ZOOM)) { waitingForKey = true; return; }
-            if (b.id == 7) { fpsBoost = !fpsBoost; save(); }
-            if (b.id == 3) mc.displayGuiScreen(new Menu(cosmetics));
-            else initGui();
+        @Override public void initGui() {
+            buttonList.clear();
+            buttonList.add(new GuiButton(0, width / 2 - 100, 55, 200, 20,
+                "Color: " + COLOR_NAMES[color[id] % COLOR_NAMES.length]));
+            buttonList.add(new GuiButton(1, width / 2 - 100, 80, 200, 20,
+                "Size: " + SIZES[size[id]] + "x"));
+            buttonList.add(new GuiButton(2, width / 2 - 100, 105, 200, 20,
+                "Style: " + styles(id)[style[id]]));
+            buttonList.add(new GuiButton(3, width / 2 - 100, 130, 200, 20,
+                "HUD Background: " + (background[id] ? "ON" : "OFF")));
+            buttonList.add(new GuiButton(4, width / 2 - 100, 155, 200, 20,
+                "Font: " + FONT_NAMES[font[id]]));
+            if (id == SPRINT || id == ZOOM) {
+                int code = id == SPRINT ? sprintKeyCode : zoomKeyCode;
+                buttonList.add(new GuiButton(5, width / 2 - 100, 180, 200, 20,
+                    "Key: " + Keyboard.getKeyName(code)));
+            }
+            buttonList.add(new GuiButton(6, width / 2 - 100, 215, 200, 20, "Done"));
+        }
+
+        @Override protected void actionPerformed(GuiButton button) {
+            if (button.id == 0) color[id] = (color[id] + 1) % COLOR_NAMES.length;
+            if (button.id == 1) size[id] = (size[id] + 1) % SIZES.length;
+            if (button.id == 2) style[id] = (style[id] + 1) % 3;
+            if (button.id == 3) background[id] = !background[id];
+            if (button.id == 4) font[id] = (font[id] + 1) % FONT_NAMES.length;
+            if (button.id == 5) { waitingForKey = true; return; }
+            if (button.id == 6) {
+                save();
+                MC.displayGuiScreen(new Menu(cosmetics));
+                return;
+            }
+            save();
+            initGui();
         }
 
         @Override protected void keyTyped(char typedChar, int keyCode) throws IOException {
             if (waitingForKey) {
-                if (keyCode == Keyboard.KEY_ESCAPE) { waitingForKey = false; initGui(); return; }
-                if (id == SPRINT) { sprintKeyCode = keyCode; sprintKey.setKeyCode(keyCode); }
-                else if (id == ZOOM) { zoomKeyCode = keyCode; zoomKey.setKeyCode(keyCode); }
-                KeyBinding.resetKeyBindingArrayAndHash(); waitingForKey = false; save(); initGui(); return;
+                if (keyCode == Keyboard.KEY_ESCAPE) {
+                    waitingForKey = false;
+                    initGui();
+                    return;
+                }
+                if (id == SPRINT) {
+                    sprintKeyCode = keyCode;
+                    sprintKey.setKeyCode(keyCode);
+                } else if (id == ZOOM) {
+                    zoomKeyCode = keyCode;
+                    zoomKey.setKeyCode(keyCode);
+                }
+                KeyBinding.resetKeyBindingArrayAndHash();
+                waitingForKey = false;
+                save();
+                initGui();
+                return;
             }
             super.keyTyped(typedChar, keyCode);
         }
 
-        @Override
-        public void drawScreen(int x, int y, float t) {
-            // Purple night-sky options backdrop with a framed settings panel.
+        @Override public void drawScreen(int mx, int my, float partial) {
             drawGradientRect(0, 0, width, height, 0xFF090713, 0xFF211039);
-            for (int i = 0; i < 72; i++) {
-                int sx = (i * 97 + 31) % Math.max(1, width);
-                int sy = (i * 53 + 17) % Math.max(1, height);
-                int a = 110 + (i % 4) * 35;
-                drawRect(sx, sy, sx + (i % 9 == 0 ? 2 : 1), sy + (i % 9 == 0 ? 2 : 1), (a << 24) | 0xDCCBFF);
-            }
-            int panelW = 250, panelX = width / 2 - panelW / 2;
-            drawRect(panelX - 3, 8, panelX + panelW + 3, height - 8, 0xAA9B5CF6);
-            drawRect(panelX, 11, panelX + panelW, height - 11, 0xE9110D20);
-            drawRect(panelX, 11, panelX + panelW, 42, 0xFF35204F);
-            drawCenteredString(fontRendererObj, "AVEOR CLIENT", width / 2, 17, 0xFFB98BFF);
+            drawRect(width / 2 - 125, 12, width / 2 + 125, height - 12, 0xE9110D20);
+            drawCenteredString(fontRendererObj, "§lAVEOR CLIENT", width / 2, 23, 0xFFB98BFF);
+            drawCenteredString(fontRendererObj, NAMES[id] + " OPTIONS", width / 2, 39, 0xFFE8D8FF);
             if (waitingForKey) drawCenteredString(fontRendererObj, "PRESS A KEY  (ESC TO CANCEL)", width / 2, 48, 0xFFFFD7FF);
-            drawCenteredString(fontRendererObj, NAMES[id] + " OPTIONS", width / 2, 48, 0xFFE8D8FF);
-            drawCenteredString(fontRendererObj, "COLOR  /  SIZE  /  STYLE  /  FONT", width / 2, height - 22, 0xFFBBAFCB);
-            super.drawScreen(x, y, t);
+            super.drawScreen(mx, my, partial);
         }
 
-        @Override
-        public void onGuiClosed() { save(); }
-
-        @Override
-        public boolean doesGuiPauseGame() { return false; }
+        @Override public void onGuiClosed() { save(); }
+        @Override public boolean doesGuiPauseGame() { return false; }
     }
 }

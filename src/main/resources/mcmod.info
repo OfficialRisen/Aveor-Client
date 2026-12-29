@@ -1,18 +1,11 @@
 [
   {
-    "modid": "${modid}",
+    "modid": "aveorclient",
     "name": "Aveor Client",
-    "description": "HUD and PvP mod menu.",
+    "description": "Aveor Client 1.8.9 - Modern UI and cosmetic preview",
     "version": "${version}",
     "mcversion": "${mcversion}",
-    "url": "",
-    "updateUrl": "",
-    "authorList": [
-      "You"
-    ],
-    "credits": "",
-    "logoFile": "",
-    "screenshots": [],
+    "authorList": ["Aveor"],
     "dependencies": []
   }
 ]
