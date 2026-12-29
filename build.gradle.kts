@@ -41,7 +41,6 @@ dependencies {
     implementation("org.spongepowered:mixin:0.7.11-SNAPSHOT") {
         isTransitive = false
     }
-    annotationProcessor("org.spongepowered:mixin:0.7.11-SNAPSHOT")
 }
 
 tasks.withType<JavaCompile> {
