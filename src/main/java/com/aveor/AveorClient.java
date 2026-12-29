@@ -697,7 +697,7 @@ public class AveorClient {
         @Override public boolean doesGuiPauseGame() { return false; }
     }
 
-    static class Options extends GuiScreen {
+        class Options extends GuiScreen {
         private final int id;
         private final boolean cosmetics;
         private boolean waitingForKey = false;
