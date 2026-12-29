@@ -126,6 +126,37 @@ public class AveorClient {
     public static boolean hideBossBar = false;
     public static boolean lowFire = false;
 
+    /** Client-side only emote playback (no chat command). */
+    public static int activeEmote = -1;
+    public static long emoteStartMs = 0L;
+    public static final int EMOTE_DURATION_MS = 8000;
+    public static final String[] EMOTE_LABELS = {
+        "Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"
+    };
+    public static final String[] EMOTE_GLYPHS_GLOBAL = {
+        "( waving )", "<(^_^)>", "\\o/", "xD", ";_;", "FLEX!", "--->", "shrug"
+    };
+
+    public static void playEmote(int id) {
+        if (id < 0 || id >= EMOTE_LABELS.length) return;
+        activeEmote = id;
+        emoteStartMs = System.currentTimeMillis();
+    }
+
+    public static boolean isEmotePlaying() {
+        if (activeEmote < 0) return false;
+        if (System.currentTimeMillis() - emoteStartMs >= EMOTE_DURATION_MS) {
+            activeEmote = -1;
+            return false;
+        }
+        return true;
+    }
+
+    public static float emoteProgress() {
+        if (!isEmotePlaying()) return 0F;
+        return (System.currentTimeMillis() - emoteStartMs) / (float) EMOTE_DURATION_MS;
+    }
+
     private KeyBinding menuKey;
     private KeyBinding sprintKey;
     private KeyBinding sneakKey;
@@ -351,6 +382,33 @@ public class AveorClient {
         updateWeather();
         updateBrightness();
         updateZoom();
+        updateEmoteParticles();
+    }
+
+    /** Lightweight particle flair while a client emote is playing. */
+    private void updateEmoteParticles() {
+        if (!isEmotePlaying() || MC.thePlayer == null || MC.theWorld == null) return;
+        if (MC.thePlayer.ticksExisted % 3 != 0) return;
+        double x = MC.thePlayer.posX;
+        double y = MC.thePlayer.posY + MC.thePlayer.height + 0.35;
+        double z = MC.thePlayer.posZ;
+        int id = activeEmote;
+        // Varied vanilla particles per emote (local only)
+        EnumParticleTypes type = EnumParticleTypes.CRIT;
+        if (id == 0) type = EnumParticleTypes.VILLAGER_HAPPY;      // wave
+        else if (id == 1) type = EnumParticleTypes.NOTE;           // dance
+        else if (id == 2) type = EnumParticleTypes.FIREWORKS_SPARK; // cheer
+        else if (id == 3) type = EnumParticleTypes.VILLAGER_HAPPY;  // laugh
+        else if (id == 4) type = EnumParticleTypes.WATER_SPLASH;    // cry
+        else if (id == 5) type = EnumParticleTypes.CRIT_MAGIC;      // flex
+        else if (id == 6) type = EnumParticleTypes.CRIT;            // point
+        else if (id == 7) type = EnumParticleTypes.CLOUD;           // shrug
+        for (int i = 0; i < 3; i++) {
+            double ox = (MC.theWorld.rand.nextDouble() - 0.5) * 0.6;
+            double oy = MC.theWorld.rand.nextDouble() * 0.35;
+            double oz = (MC.theWorld.rand.nextDouble() - 0.5) * 0.6;
+            MC.theWorld.spawnParticle(type, x + ox, y + oy, z + oz, 0, 0.02, 0);
+        }
     }
 
     /**
@@ -855,8 +913,10 @@ public class AveorClient {
         public void doRenderLayer(AbstractClientPlayer player, float limbSwing,
                 float limbSwingAmount, float partialTicks, float ageInTicks,
                 float netHeadYaw, float headPitch, float scale) {
-            // These are personal cosmetics: render them on the local player's model only.
-            if (player != MC.thePlayer || player.isInvisible() || !anyCosmeticEnabled()) return;
+            // Personal cosmetics + client emotes: local player only.
+            if (player != MC.thePlayer || player.isInvisible()) return;
+            boolean playingEmote = AveorClient.isEmotePlaying();
+            if (!anyCosmeticEnabled() && !playingEmote) return;
 
             float time = player.ticksExisted + partialTicks;
             float movement = Math.min(1F, (float)Math.sqrt(
@@ -948,11 +1008,78 @@ public class AveorClient {
                 GlStateManager.popMatrix();
             }
 
+            // Client-side emote badge above the head (no chat).
+            if (playingEmote) {
+                renderClientEmote(time, scale);
+            }
+
             GlStateManager.enableCull();
             GlStateManager.enableTexture2D();
             GlStateManager.enableLighting();
             GlStateManager.disableBlend();
             GlStateManager.color(1F, 1F, 1F, 1F);
+            GlStateManager.popMatrix();
+        }
+
+        /** Floating glyph + ring above the local player while an emote plays. */
+        private void renderClientEmote(float time, float scale) {
+            int id = AveorClient.activeEmote;
+            if (id < 0 || id >= AveorClient.EMOTE_LABELS.length) return;
+            float progress = AveorClient.emoteProgress();
+            float fade = progress < 0.15F ? progress / 0.15F
+                : (progress > 0.8F ? (1F - progress) / 0.2F : 1F);
+            float bob = (float)Math.sin(time * 0.25F) * 0.04F;
+            float spin = time * 0.08F;
+
+            GlStateManager.pushMatrix();
+            model.bipedHead.postRender(scale);
+            GlStateManager.translate(0F, -0.55F + bob, 0F);
+            // face camera roughly
+            RenderManager rm = MC.getRenderManager();
+            GlStateManager.rotate(-rm.playerViewY, 0F, 1F, 0F);
+            GlStateManager.rotate(rm.playerViewX, 1F, 0F, 0F);
+
+            // soft ring
+            int ringCol = 0xFF2B7FFF;
+            if (id == 1) ringCol = 0xFFFF6AD5;      // dance
+            else if (id == 2) ringCol = 0xFFFFD24A; // cheer
+            else if (id == 4) ringCol = 0xFF6AB0FF; // cry
+            else if (id == 5) ringCol = 0xFFFF8A3A; // flex
+            glColor(ringCol, 0.55F * fade);
+            GL11.glLineWidth(2F);
+            GL11.glBegin(GL11.GL_LINE_LOOP);
+            for (int i = 0; i < 24; i++) {
+                double a = Math.PI * 2D * i / 24 + spin;
+                vertex((float)Math.cos(a) * 0.22F, (float)Math.sin(a) * 0.08F, 0F);
+            }
+            GL11.glEnd();
+            GL11.glLineWidth(1F);
+
+            // star / sparkles around ring
+            for (int i = 0; i < 6; i++) {
+                double a = Math.PI * 2D * i / 6 + spin * 1.4;
+                float sx = (float)Math.cos(a) * 0.28F;
+                float sy = (float)Math.sin(a) * 0.10F;
+                drawStar(sx, sy, 0.01F, 0.03F, ringCol, 0.85F * fade);
+            }
+
+            // glyph as billboard text (enable texture for font)
+            GlStateManager.enableTexture2D();
+            GlStateManager.enableBlend();
+            String glyph = AveorClient.EMOTE_GLYPHS_GLOBAL[id];
+            String label = AveorClient.EMOTE_LABELS[id];
+            int alpha = Math.max(8, Math.min(255, (int)(fade * 255)));
+            int col = (alpha << 24) | 0x00FFFFFF;
+            float textScale = 0.012F;
+            GlStateManager.pushMatrix();
+            GlStateManager.scale(-textScale, -textScale, textScale);
+            MC.fontRendererObj.drawString(glyph,
+                -MC.fontRendererObj.getStringWidth(glyph) / 2, -12, col, true);
+            MC.fontRendererObj.drawString(label,
+                -MC.fontRendererObj.getStringWidth(label) / 2, 2, col, true);
+            GlStateManager.popMatrix();
+            GlStateManager.disableTexture2D();
+
             GlStateManager.popMatrix();
         }
 
@@ -1655,7 +1782,7 @@ public class AveorClient {
         private int lastPreviewMouseX;
         private int selectedEmote = 0;
         private final String[] EMOTE_NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
-        private final String[] EMOTE_ACTIONS = {"waves hello", "starts dancing", "cheers", "laughs", "starts crying", "shows off", "points ahead", "shrugs"};
+        private final String[] EMOTE_ACTIONS = {"wave", "dance", "cheer", "laugh", "cry", "flex", "point", "shrug"};
         private final String[] EMOTE_GLYPHS = {"( waving )", "<(^_^)>", "\\o/", "xD", ";_;", "FLEX!", "--->", "shrug"};
 
         Menu(boolean cosmetics) { this.activeTab = cosmetics ? 1 : 0; }
@@ -1859,7 +1986,7 @@ public class AveorClient {
 
         private void drawEmotesPage(int mx, int my) {
             fontRendererObj.drawString("EMOTES", bodyX(), 72, 0xFFF1F5FB, true);
-            fontRendererObj.drawString("Choose an emote to preview and use in chat", bodyX() + 58, 72, MUTED, false);
+            fontRendererObj.drawString("Choose an emote — plays on you only (no chat)", bodyX() + 58, 72, MUTED, false);
             int x = bodyX(), y = bodyY();
             for (int i = 0; i < EMOTE_NAMES.length; i++) {
                 int cx = x + (i % 2) * 190, cy = y + 12 + (i / 2) * 62;
@@ -1873,8 +2000,8 @@ public class AveorClient {
             fontRendererObj.drawString("EMOTE PREVIEW", px + 13, y + 25, 0xFF8DBDFF, true);
             drawCenteredString(fontRendererObj, EMOTE_NAMES[selectedEmote], px + 99, y + 88, 0xFFF2F5FA);
             drawCenteredString(fontRendererObj, EMOTE_GLYPHS[selectedEmote], px + 99, y + 122, 0xFFFFFFFF);
-            fontRendererObj.drawString("Chat action:", px + 13, y + 174, MUTED, false);
-            fontRendererObj.drawString(fontRendererObj.trimStringToWidth("/me " + EMOTE_ACTIONS[selectedEmote], 170), px + 13, y + 191, 0xFFDCE4EF, false);
+            fontRendererObj.drawString("Type:", px + 13, y + 174, MUTED, false);
+            fontRendererObj.drawString("Client emote — visible to you", px + 13, y + 191, 0xFFDCE4EF, false);
             roundedRect(px + 14, y + 252, 170, 34, 7, ACCENT);
             drawCenteredString(fontRendererObj, "USE EMOTE", px + 99, y + 264, 0xFFFFFFFF);
         }
@@ -2010,7 +2137,8 @@ public class AveorClient {
                     if (mx >= cx && mx <= cx + 178 && my >= cy && my <= cy + 52) { selectedEmote = i; return; }
                 }
                 if (mx >= ex + bodyW() - 190 && mx <= ex + bodyW() - 20 && my >= ey + 252 && my <= ey + 286) {
-                    if (MC.thePlayer != null) MC.thePlayer.sendChatMessage("/me " + EMOTE_ACTIONS[selectedEmote] + ".");
+                    AveorClient.playEmote(selectedEmote);
+                    MC.displayGuiScreen(null);
                     return;
                 }
             }
@@ -2121,14 +2249,14 @@ public class AveorClient {
 
     /**
      * Radial emote wheel opened with the B key.
-     * Move the mouse to highlight a sector, left-click to send /me and close.
+     * Move the mouse to highlight a sector, left-click to play the emote and close.
      * Escape or right-click cancels.
      */
     private static class EmoteWheel extends GuiScreen {
         private final String[] NAMES = {"Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"};
         private final String[] ACTIONS = {
-            "waves hello", "starts dancing", "cheers", "laughs",
-            "starts crying", "shows off", "points ahead", "shrugs"
+            "wave", "dance", "cheer", "laugh",
+            "cry", "flex", "point", "shrug"
         };
         private final String[] GLYPHS = {
             "( waving )", "<(^_^)>", "\\o/", "xD",
@@ -2183,7 +2311,7 @@ public class AveorClient {
 
             // Tooltip for hovered emote
             if (hovered >= 0) {
-                String tip = "/me " + ACTIONS[hovered] + ".";
+                String tip = NAMES[hovered] + "  (client emote)";
                 int tw = fontRendererObj.getStringWidth(tip);
                 int tx = cx - tw / 2;
                 int ty = cy + (int) OUTER + 18;
@@ -2281,9 +2409,7 @@ public class AveorClient {
 
         @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
             if (button == 0 && hovered >= 0) {
-                if (MC.thePlayer != null) {
-                    MC.thePlayer.sendChatMessage("/me " + ACTIONS[hovered] + ".");
-                }
+                AveorClient.playEmote(hovered);
                 MC.displayGuiScreen(null);
                 return;
             }
