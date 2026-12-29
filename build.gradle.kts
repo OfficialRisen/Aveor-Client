@@ -13,7 +13,6 @@ group = baseGroup
 version = modVersion
 
 java {
-    // Run Gradle on JDK 17 and emit Java 8-compatible class files for Forge 1.8.9.
     sourceCompatibility = JavaVersion.VERSION_1_8
     targetCompatibility = JavaVersion.VERSION_1_8
 }
@@ -21,7 +20,6 @@ java {
 loom {
     forge {
         pack200Provider.set(dev.architectury.pack200.java.Pack200Adapter())
-        // Change "mixins.aveor.json" if your mixin JSON file has a different name
         mixinConfig("mixins.${modid}.json")
     }
     mixin {
@@ -31,8 +29,8 @@ loom {
 
 repositories {
     mavenCentral()
-    maven("https://maven.minecraftforge.net/")
-    maven("https://spongepowered.org")
+    maven("https://" + "maven.minecraftforge.net/")
+    maven("https://" + "repo.spongepowered.org/maven/")
 }
 
 dependencies {
@@ -40,7 +38,6 @@ dependencies {
     mappings("de.oceanlabs.mcp:mcp_stable:22-1.8.9")
     forge("net.minecraftforge:forge:1.8.9-11.15.1.2318-1.8.9")
 
-    // SpongePowered Mixin 0.7.11-SNAPSHOT + Annotation Processor
     implementation("org.spongepowered:mixin:0.7.11-SNAPSHOT") {
         isTransitive = false
     }
@@ -65,8 +62,12 @@ tasks.jar {
 tasks.processResources {
     inputs.property("version", project.version)
     inputs.property("mcversion", mcVersion)
+
     filesMatching("mcmod.info") {
-        expand("version" to project.version, "mcversion" to mcVersion)
+        expand(
+            "version" to project.version,
+            "mcversion" to mcVersion
+        )
     }
 }
 
