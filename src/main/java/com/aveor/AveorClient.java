@@ -41,6 +41,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.MovingObjectPosition;
@@ -130,6 +131,9 @@ public class AveorClient {
     public static int activeEmote = -1;
     public static long emoteStartMs = 0L;
     public static final int EMOTE_DURATION_MS = 8000;
+    /** Camera view to restore when the emote ends (0 first, 1 third, 2 front). */
+    private static int emoteSavedPerspective = 0;
+    private static boolean emoteForcedThirdPerson = false;
     public static final String[] EMOTE_LABELS = {
         "Wave", "Dance", "Cheer", "Laugh", "Cry", "Flex", "Point", "Shrug"
     };
@@ -141,12 +145,44 @@ public class AveorClient {
         if (id < 0 || id >= EMOTE_LABELS.length) return;
         activeEmote = id;
         emoteStartMs = System.currentTimeMillis();
+        // Switch to third person so you can see the emote (works on multiplayer too)
+        try {
+            if (!emoteForcedThirdPerson) {
+                emoteSavedPerspective = MC.gameSettings.thirdPersonView;
+                emoteForcedThirdPerson = true;
+            }
+            MC.gameSettings.thirdPersonView = 1;
+        } catch (Throwable ignored) {}
+        try {
+            if (MC.thePlayer != null) {
+                MC.thePlayer.addChatMessage(new ChatComponentText(
+                    "\u00a7b[Aveor]\u00a7f Emote: \u00a7e" + EMOTE_LABELS[id]));
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** End emote early and restore camera if needed. */
+    public static void stopEmote() {
+        activeEmote = -1;
+        restoreEmoteCamera();
+    }
+
+    private static void restoreEmoteCamera() {
+        if (!emoteForcedThirdPerson) return;
+        try {
+            MC.gameSettings.thirdPersonView = emoteSavedPerspective;
+        } catch (Throwable ignored) {}
+        emoteForcedThirdPerson = false;
     }
 
     public static boolean isEmotePlaying() {
-        if (activeEmote < 0) return false;
+        if (activeEmote < 0) {
+            restoreEmoteCamera();
+            return false;
+        }
         if (System.currentTimeMillis() - emoteStartMs >= EMOTE_DURATION_MS) {
             activeEmote = -1;
+            restoreEmoteCamera();
             return false;
         }
         return true;
@@ -383,6 +419,18 @@ public class AveorClient {
         updateBrightness();
         updateZoom();
         updateEmoteParticles();
+        updateEmoteCamera();
+    }
+
+    /** Keep third-person while emoting; restore when done. */
+    private void updateEmoteCamera() {
+        if (isEmotePlaying()) {
+            if (MC.gameSettings.thirdPersonView == 0) {
+                MC.gameSettings.thirdPersonView = 1;
+            }
+        } else {
+            restoreEmoteCamera();
+        }
     }
 
     /** Lightweight particle flair while a client emote is playing. */
@@ -537,6 +585,42 @@ public class AveorClient {
         KeyBinding.setKeyBindState(binding.getKeyCode(), false);
     }
 
+    /** Always-on-screen emote banner (works in first person). */
+    private void drawEmoteHud(int screenW, int screenH) {
+        if (!isEmotePlaying()) return;
+        int id = activeEmote;
+        if (id < 0 || id >= EMOTE_LABELS.length) return;
+        float progress = emoteProgress();
+        float fade = progress < 0.1F ? progress / 0.1F
+            : (progress > 0.85F ? (1F - progress) / 0.15F : 1F);
+        if (fade <= 0.02F) return;
+
+        String line1 = EMOTE_GLYPHS_GLOBAL[id];
+        String line2 = EMOTE_LABELS[id];
+        int w1 = MC.fontRendererObj.getStringWidth(line1);
+        int w2 = MC.fontRendererObj.getStringWidth(line2);
+        int boxW = Math.max(w1, w2) + 24;
+        int boxH = 36;
+        int x = (screenW - boxW) / 2;
+        int y = screenH / 2 - 70;
+
+        int alpha = Math.max(20, Math.min(200, (int)(fade * 180)));
+        int bg = (alpha << 24) | 0x00101828;
+        int border = (Math.min(255, alpha + 40) << 24) | 0x002B7FFF;
+        Gui.drawRect(x, y, x + boxW, y + boxH, bg);
+        Gui.drawRect(x, y, x + boxW, y + 1, border);
+        Gui.drawRect(x, y + boxH - 1, x + boxW, y + boxH, border);
+
+        int textAlpha = Math.max(30, Math.min(255, (int)(fade * 255)));
+        int col = (textAlpha << 24) | 0x00FFFFFF;
+        MC.fontRendererObj.drawString(line1, x + (boxW - w1) / 2, y + 8, col, true);
+        MC.fontRendererObj.drawString(line2, x + (boxW - w2) / 2, y + 20, col, true);
+
+        // progress bar
+        int barW = (int)((boxW - 16) * (1F - progress));
+        Gui.drawRect(x + 8, y + boxH - 5, x + 8 + Math.max(0, barW), y + boxH - 3, border);
+    }
+
     static int rgb(int id) {
         if (color[id] >= 0 && color[id] < COLORS.length) return COLORS[color[id]];
         if (color[id] == 10) return 0xFF9B5CFF;
@@ -620,6 +704,7 @@ public class AveorClient {
 
         int screenW = event.resolution.getScaledWidth();
         int screenH = event.resolution.getScaledHeight();
+        drawEmoteHud(screenW, screenH);
         if (on[FPS]) drawWidget(FPS, "FPS " + Minecraft.getDebugFPS());
         if (on[CPS]) drawWidget(CPS, "CPS  " + cps(leftClicks) + " / " + cps(rightClicks));
         if (on[XYZ]) drawWidget(XYZ, String.format(Locale.US, "X %.1f  Y %.1f  Z %.1f",
@@ -861,7 +946,9 @@ public class AveorClient {
 
     @SubscribeEvent
     public void renderWorld(RenderWorldLastEvent event) {
-        if (MC.thePlayer == null || MC.theWorld == null || !on[TNT]) return;
+        if (MC.thePlayer == null || MC.theWorld == null) return;
+        renderEmoteWorld(event.partialTicks);
+        if (!on[TNT]) return;
         RenderManager renderManager = MC.getRenderManager();
         float partial = event.partialTicks;
         for (Object object : MC.theWorld.loadedEntityList) {
@@ -884,6 +971,45 @@ public class AveorClient {
             GlStateManager.enableLighting();
             GlStateManager.popMatrix();
         }
+    }
+
+    /** Floating emote label in the world above the local player. */
+    private void renderEmoteWorld(float partial) {
+        if (!isEmotePlaying()) return;
+        int id = activeEmote;
+        if (id < 0 || id >= EMOTE_LABELS.length) return;
+        float progress = emoteProgress();
+        float fade = progress < 0.1F ? progress / 0.1F
+            : (progress > 0.85F ? (1F - progress) / 0.15F : 1F);
+        if (fade <= 0.02F) return;
+
+        RenderManager rm = MC.getRenderManager();
+        double x = MC.thePlayer.lastTickPosX + (MC.thePlayer.posX - MC.thePlayer.lastTickPosX) * partial - rm.viewerPosX;
+        double y = MC.thePlayer.lastTickPosY + (MC.thePlayer.posY - MC.thePlayer.lastTickPosY) * partial - rm.viewerPosY
+            + MC.thePlayer.height + 0.55 + Math.sin((MC.thePlayer.ticksExisted + partial) * 0.2F) * 0.05;
+        double z = MC.thePlayer.lastTickPosZ + (MC.thePlayer.posZ - MC.thePlayer.lastTickPosZ) * partial - rm.viewerPosZ;
+
+        String glyph = EMOTE_GLYPHS_GLOBAL[id];
+        String label = EMOTE_LABELS[id];
+        int alpha = Math.max(20, Math.min(255, (int)(fade * 255)));
+        int col = (alpha << 24) | 0x00FFFFFF;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, z);
+        GlStateManager.rotate(-rm.playerViewY, 0F, 1F, 0F);
+        GlStateManager.rotate(rm.playerViewX, 1F, 0F, 0F);
+        float s = 0.025F;
+        GlStateManager.scale(-s, -s, s);
+        GlStateManager.disableLighting();
+        GlStateManager.disableDepth();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+        MC.fontRendererObj.drawString(glyph, -MC.fontRendererObj.getStringWidth(glyph) / 2, -10, col, true);
+        MC.fontRendererObj.drawString(label, -MC.fontRendererObj.getStringWidth(label) / 2, 2, col, true);
+        GlStateManager.enableDepth();
+        GlStateManager.enableLighting();
+        GlStateManager.disableBlend();
+        GlStateManager.popMatrix();
     }
 
     static String[] styles(int id) {
