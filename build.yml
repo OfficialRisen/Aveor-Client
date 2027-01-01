@@ -1,0 +1,27 @@
+name: Build launcher
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install minecraft-launcher-lib==7.1 pyinstaller
+      - run: pyinstaller --onefile --noconsole --name MyModpackLauncher launcher.py
+      - shell: pwsh
+        run: |
+          foreach ($d in "mods","config","resourcepacks") {
+            New-Item -ItemType Directory -Force "dist/modpack/$d" | Out-Null
+            Set-Content "dist/modpack/$d/put-files-here.txt" "Put your $d here."
+          }
+          New-Item -ItemType File dist/modpack/options.txt | Out-Null
+          Copy-Item *.jar dist/modpack/mods/
+          Copy-Item README.txt dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyModpackLauncher
+          path: dist/
+          if-no-files-found: error
